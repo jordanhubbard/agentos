@@ -1,0 +1,21 @@
+#468, Arm virt lab only. Add opt-in post-verdict sampling on the restarted
+target. Require queue, port and TX observations before the first QMP query.
+Keep original workload, deadlines, guard, reader and protocol. Capture
+the PL011 flag register only (not data), PC and PSTATE on this private
+target. Compare empty flag and CPU samples after complete versus missing
+replies. Never infer a read, PD identity or execution from PC alone. Reject
+malformed output. Keep all failures even if later samples are healthy.
+First single Arm audit then four standalone comparisons under the same
+CPU affinity, followed by an installed pair. No target change.
+
+First capture had RX nonempty on all 12 polls. Before the four-run
+comparison add fixed read-only queue indices (no payload) from the
+original port-report and layout, on the pinned admission payload only.
+Validate bounded head/tail pairs from 120..128 RX and 585..624 TX
+before saving. Require 128/128 and 624/624 on completed controls.
+
+Probe's 39-byte reply passed but fixed physical indices failed validation.
+Drop speculative physical queue addresses from final instrumentation.
+Keep only original flags, CPU samples and existing socket/TX evidence.
+Require 12 samples and RX empty throughout completed controls during
+analysis. Run four independent managers concurrently on CPUs 8,10,12,14.

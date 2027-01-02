@@ -1,0 +1,7 @@
+{
+  "boot": "e092260b-efb6-469b-8401-93a80e05fe62",
+  "diagnostic": "aos-node: previous exchange uncertain, fence target before recovery (short before=115 after=3085) interval_ns=500098135\nError: placement unconfirmed, fence and reconcile before reuse\n\nCaused by:\n    management SSH failed\n",
+  "request": "b9071dada326774e010e2d705eccaca2",
+  "status": 1,
+  "stdout_bytes": 0
+}

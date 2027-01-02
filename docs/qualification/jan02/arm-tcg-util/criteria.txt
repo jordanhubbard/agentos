@@ -1,0 +1,9 @@
+A=util-0 B=util-1024 in ABBA BAAB. Pin manager/harness to 0,2,4,6 and
+target to 8,10,12,14 like the previous TCG trial. Use explicit multi for
+both, one stock Cortex-A57 vCPU, original service and 20% schedule, 4096
+threshold after 500ms. Request a per-task minimum utilization on target
+QEMU only. Require effective min/max on all sampled target and manager tasks
+before and after the job including its read-only inspection. Require full
+normal launch, serial, admission and refusal checks. B must pass four jobs,
+raise the minimum fourth count and not increase maximum submission time.
+No system-wide changes or default promotion. No claim of frequency control.

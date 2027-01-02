@@ -1,0 +1,20 @@
+Reproduce stuck pair-shell on FIFO session. Replace shell parsing with typed
+inventory shared with placement. Keep both loopback roles, strict host pins,
+private key isolation and remote boot/role checks. Add read-only status for
+each operator using the same credentials. Reject malformed, crossed, stale
+and incomplete sessions. Exercise both real SSH shells and status on a saved
+two-target debug boot, verify expiry, denial and offline preflight. Run
+host, placement and SSH client regressions. No physical hosts.
+
+After the repeated pre-window failures, add opt-in PAIR_DEBUG_PHASE=before
+with explicit PAIR_DEBUG_SECONDS. Require both PTY and status checks,
+stale denial and revocation before placement. Preserve default post-job
+window, progress threshold, journal checks and actual placement outcome.
+
+The first early inspection consumed the PC admission deadline. Move the
+window before PC power-on. Keep both managers, Arm target, checks,
+job requirements and deadline unchanged. Check PC serial for admission.
+
+Exercise the early window also on the first persistent installation boot,
+after verifying both newly written files. Keep the same journal path and
+all acceptance checks. No automatic session when the phase is unset.

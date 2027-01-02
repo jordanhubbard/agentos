@@ -1,0 +1,11 @@
+{
+  "boot": "b6cfe357-97b8-4a8c-8527-31da2c26eca3",
+  "claim": "empty",
+  "code": 1,
+  "end_us": 14719355,
+  "request": "f85927466b218c84685e515b6a771dfd",
+  "start_us": 13816631,
+  "stderr": "aos-pc: PC claim unconfirmed\nError: placement unconfirmed, fence and reconcile before reuse\n\nCaused by:\n    management SSH failed\n",
+  "stdout": "",
+  "timeout_us": 13461706
+}

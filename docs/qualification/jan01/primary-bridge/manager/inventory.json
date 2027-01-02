@@ -1,0 +1,67 @@
+[
+  {
+    "historical": true,
+    "intent": {
+      "job": "arm-progress",
+      "manager": "4df63c33-7963-4a03-8978-f602b14dbfbf",
+      "request": "139451ae37076e6225743166e90128b5",
+      "version": 1
+    },
+    "receipt": {
+      "after": 13595,
+      "before": 575,
+      "epoch": 2,
+      "request": "139451ae37076e6225743166e90128b5",
+      "retired": 1,
+      "seq": 6,
+      "stopped": [
+        14539,
+        0,
+        14543,
+        0
+      ]
+    }
+  },
+  {
+    "intent": {
+      "job": "arm-progress",
+      "manager": "4df63c33-7963-4a03-8978-f602b14dbfbf",
+      "request": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "version": 1
+    },
+    "unconfirmed": true
+  },
+  {
+    "intent": {
+      "job": "pc99-survivor",
+      "manager": "2a75b282-ef11-442f-bd6c-684d0674b550",
+      "request": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "version": 1
+    },
+    "unconfirmed": true
+  },
+  {
+    "intent": {
+      "job": "arm-progress",
+      "manager": "81c67c49-8931-4894-b51b-69522f4f0996",
+      "request": "cccccccccccccccccccccccccccccccc",
+      "version": 1
+    },
+    "unconfirmed": true
+  },
+  {
+    "historical": true,
+    "intent": {
+      "job": "pc99-survivor",
+      "manager": "2a75b282-ef11-442f-bd6c-684d0674b550",
+      "request": "fccdffde9447719937e79fec8864b6af",
+      "version": 1
+    },
+    "receipt": {
+      "calls": 32,
+      "challenge": 4585054457,
+      "request": "fccdffde9447719937e79fec8864b6af",
+      "retired": true
+    }
+  }
+]

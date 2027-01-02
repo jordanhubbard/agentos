@@ -1,0 +1,10 @@
+{
+  "after": 7990,
+  "before": 1367,
+  "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+  "elapsed_ns": 1984053262,
+  "manager": "32a748ef-d923-491d-9072-057a81fa08c5",
+  "passed": true,
+  "physical": false,
+  "profile": "stock"
+}

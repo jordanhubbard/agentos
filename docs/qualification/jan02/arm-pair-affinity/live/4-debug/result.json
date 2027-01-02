@@ -1,0 +1,9 @@
+{
+  "after": 5628,
+  "before": 411,
+  "elapsed_ns": 983335527,
+  "manager": "e2f91d88-d203-46dd-aa44-f6a85daa6d87",
+  "passed": true,
+  "pc": "d42e71c0-de95-4094-befe-81eb0ef9aa16",
+  "physical": false
+}

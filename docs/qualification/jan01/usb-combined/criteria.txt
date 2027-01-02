@@ -1,0 +1,9 @@
+#468. Use the fitted private two-disk installation and no-COM PC
+handoff unchanged. Start a pinned Arm virt target through an additional
+receive-only USB serial adapter. Require the Arm process alive across
+both PC snapshots, distinct collector IDs, cross-cursor refusals,
+gap-free exact Arm bytes and both full PC rasters. Disconnect the
+display adapter, require failed capture and collect a fresh Arm boot
+on the original session. Keep root access checks and key removal.
+Check the archives independently. The Pi disk is only written and
+verified. Arm virt runs a separate pinned admission image.

@@ -1,0 +1,8 @@
+#468. Reboot the installed compact PC99/Arm virt admission pair in a
+separate process. Keep manager keys out of session.json. Require distinct
+fresh operator keys, matching roles and boot IDs, wrong-role denial, and
+denial of new operator connections on expiry while manager credentials
+still work. Exercise both real root shells and check the next boot refuses
+stale operator keys. Keep both placement receipts, history and cleanup.
+No forced closure of already authenticated shells, physical access,
+new seL4 claims or protection against the trusted administrator.

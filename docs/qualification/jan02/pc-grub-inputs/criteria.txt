@@ -1,0 +1,7 @@
+Use the signed Ubuntu release and updates snapshots to fetch both
+GRUB source packages and both corresponding amd64 packages privately.
+Validate the full bundle offline before unpacking. Collect notices.
+Reproduce the pinned PC99 EFI using the extracted tool and modules
+and the three existing pinned boot inputs. Reject wrong source, altered
+binary and changed boot inputs. Keep the keyboard source result stable.
+No hardware, source compilation of GRUB or redistribution claim.

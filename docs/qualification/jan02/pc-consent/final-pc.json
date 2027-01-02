@@ -1,0 +1,71 @@
+{
+  "armed": "8a12efc26dc65bad092a4ab3d84e73757fc67207fffe74d692d6a1564e2a72ea",
+  "disk": "bfc28b5468e6bd1f799b31b42d277ce6b1ea287c689ce2bfb8bcbce11ff7c0dc",
+  "passed": true,
+  "physical": false,
+  "same_inode": true,
+  "trials": [
+    {
+      "delay_ms": 0,
+      "elapsed_ms": 3209,
+      "keys": [
+        "f10",
+        "f6"
+      ],
+      "marker": true,
+      "name": "first",
+      "verdict": "e2afb66a68c9369b15bc9d987c782fd4cabec0be445ef778c9226fa1f3a86ab7"
+    },
+    {
+      "delay_ms": 0,
+      "elapsed_ms": 470,
+      "keys": [
+        "f6"
+      ],
+      "marker": false,
+      "name": "wrong",
+      "verdict": "cef529c5f814eb693cb25c4636914195791e25ec72509798288812d04961d1c0"
+    },
+    {
+      "delay_ms": 0,
+      "elapsed_ms": 751,
+      "keys": [
+        "f10",
+        "f10"
+      ],
+      "marker": false,
+      "name": "repeat",
+      "verdict": "cef529c5f814eb693cb25c4636914195791e25ec72509798288812d04961d1c0"
+    },
+    {
+      "delay_ms": 6000,
+      "elapsed_ms": 12060,
+      "keys": [
+        "f10"
+      ],
+      "marker": false,
+      "name": "partial",
+      "verdict": "cef529c5f814eb693cb25c4636914195791e25ec72509798288812d04961d1c0"
+    },
+    {
+      "delay_ms": 0,
+      "elapsed_ms": 12061,
+      "keys": [],
+      "marker": false,
+      "name": "silent",
+      "verdict": "cef529c5f814eb693cb25c4636914195791e25ec72509798288812d04961d1c0"
+    },
+    {
+      "delay_ms": 0,
+      "elapsed_ms": 4325,
+      "keys": [
+        "f10",
+        "f6"
+      ],
+      "marker": true,
+      "name": "last",
+      "verdict": "e2afb66a68c9369b15bc9d987c782fd4cabec0be445ef778c9226fa1f3a86ab7"
+    }
+  ],
+  "writer": "49d5d87828282e7de7d69e263649d4b4dcf4ee8d1a20c462241439214f800f1d"
+}

@@ -1,0 +1,1 @@
+{"error":"exit status: 1 Arm submission MGMT_MANAGER=27a61380-c462-4e62-87ae-46c7c637bd34 MGMT_REQUEST=0123456789abcdef0123456789abcdef\naos-node: invalid progress evidence, fence target (short before=149 after=3972) interval_ns=500118917\nError: placement unconfirmed, fence and reconcile before reuse\n\nCaused by:\n    management SSH failed\n","passed":false}

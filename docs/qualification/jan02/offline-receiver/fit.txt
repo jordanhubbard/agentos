@@ -1,0 +1,24 @@
+make: Entering directory 'LAB/deliver-check'
+PASS capacity and manifest refusals before menu
+Verified all three diagnostic images.
+Prepared setup.raw
+setup.raw: OK
+make: Leaving directory 'LAB/deliver-check'
++----------------------------------------------------------------+
+|  agentOS   /   Prepare diagnostic media                        |
+|                                                                |
+|  Image                              Bytes                      |
+|  1   UEFI keyboard setup       8000000000                      |
+|  2   HP desktop   /   PC99     8000000000                      |
+|  3   Raspberry Pi 5B          16000000000                      |
+|                                                                |
+|  V   Verify all images                 Q   Quit                |
+|  Extraction creates one new .raw file. No device writes.       |
++----------------------------------------------------------------+
+Manifest 6e83d33aceaaff6296f89d9a1afc757d565756ed66b7ca85a4052de02868ad92
+Verify or extract [Q] Create setup.raw in this directory (8000000000 bytes)
+SHA256 ff8f96bc4d415553766685b9d10f4040b017b6277cff712a960791ba29592bf5
+Type EXTRACT to proceed [cancel] Checking all three diagnostic images...
+Verified all three diagnostic images.
+Prepared setup.raw
+No physical installation performed.

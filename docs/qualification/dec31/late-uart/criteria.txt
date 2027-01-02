@@ -1,0 +1,7 @@
+#468. Both USB Realtek branch failures read 0/39 after the stopped
+Arm target resumed. Trace the second target PL011 receive, FIFO read
+and transmit on an isolated QEMU run. Compare the 8-byte STATUS 14
+and 39-byte reply against the unchanged management fault gate. No
+budget, retry, protocol, guard or timeout changes. Retain all misses.
+After trace1 and trace2 passed, repeat a fourth trace concurrently with the full-size diagnostic writer as in the two untraced misses. Keep all runs, no causal inference.
+After three plain misses and five traced passes, observe socket queue lengths for another plain run, keeping unchanged stop and guard.

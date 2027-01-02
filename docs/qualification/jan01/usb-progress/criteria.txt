@@ -1,0 +1,10 @@
+Only option 5 SSH media exposes an explicit one-shot USB job. Reuse
+the read-only collector's FTDI identity checks and lock. Refuse wrong
+identity, contention and malformed requests. Send no protocol command
+before hash and primary readiness markers. Never replay on uncertainty.
+Exercise the actual SSH installer against a pinned Arm virt release disk
+via emulated USB serial. Verify all six replies against the raw wire,
+progress >=4096, STOP and stable retirement. Compare read-only inspection
+and deny a second dispatch. Retain normal collector, writer and management
+checks. No physical cable, Pi execution, authentication of serial markers,
+or general cluster claim.

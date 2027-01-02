@@ -1,0 +1,10 @@
+a10b2389a456a0e2d1997a1e5b928e7263a3db956ab9b7d5586ee55c77d85e04  current/installer.raw
+66eadd4f38305b50dfb2519cfb26c5505a6a7ab8957ad2720b89a58e8ec9be0b  current/host.pub
+416684379d1e45437de05a8e58fbbff89727511fdd598de324a472af13d292ac  ssh-setup.raw
+600 134217728 current/installer.raw
+600 399 current/operator
+600 92 current/host.pub
+600 201327104 ssh-setup.raw
+
+No problems found. 135102 free sectors (66.0 MiB) available in 2
+segments, the largest of which is 133088 (65.0 MiB) in size.

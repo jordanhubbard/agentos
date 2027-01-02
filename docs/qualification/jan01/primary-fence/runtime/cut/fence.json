@@ -1,0 +1,8 @@
+{
+  "exit_observed_us": 25568,
+  "manager_pid": 3094315,
+  "pid": 3102047,
+  "pidfd": true,
+  "qmp_quit": false,
+  "signal": 9
+}

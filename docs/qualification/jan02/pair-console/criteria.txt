@@ -1,0 +1,8 @@
+Read escaped boot-bound capture snapshots over the published operator SSH sessions
+of both runtime roles. Reject wrong boot, malformed or truncated frames, stale
+discovery and absent window. Check removal and record job failures separately.
+No physical devices, no new enrollment or control commands. Retain strict workload gates.
+After two fenced saved boots, add saved-only after-pc inspection between PC
+reconciliation and Arm placement. Compare both captures to same-boot evidence,
+check revocation and subsequent placement or fence separately. Preserve existing
+default and before windows, reject invalid and unbounded phase choices.

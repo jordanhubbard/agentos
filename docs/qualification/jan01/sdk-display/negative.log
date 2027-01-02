@@ -1,0 +1,4 @@
+make: Entering directory '/var/tmp/release010.STNIHMGO/main/docs/qualification/jan01/sdk-display'
+mismatch system/visual/io.cpp
+make: *** [Makefile:7: check] Error 1
+make: Leaving directory '/var/tmp/release010.STNIHMGO/main/docs/qualification/jan01/sdk-display'

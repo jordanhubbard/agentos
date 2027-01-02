@@ -1,0 +1,8 @@
+Explicit tcg,thread=multi (A) vs tcg,thread=single (B) on the pinned stock
+Arm virt direct image. One Cortex-A57 vCPU and unmodified schedule and service.
+Fresh KVM management VMs and harness on CPUs 0,2,4,6. Arm target on CPUs
+8,10,12,14. A B B A B A A B. Require actual argv, both affinity snapshots,
+corresponding TCG thread name, six replies, SSH submission and inspection.
+Retain every result and 500 ms wait with 4096 minimum. Existing screen
+requires B 4/4, higher minimum fourth count and no higher maximum submission
+elapsed. No automatic promotion, change to installed pair or hardware claim.

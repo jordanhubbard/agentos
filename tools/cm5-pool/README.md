@@ -1223,6 +1223,8 @@ Run `make -j4 GUEST_OS=none qualification-cm5-native-staging QEMU_TEST_TIMEOUT=3
 to check terminal child read and write faults against the parent ELF.
 Run `make -j4 GUEST_OS=none qualification-cm5-native-services QEMU_TEST_TIMEOUT=300`
 for service invocation denials and a damaged child receipt.
+Run `make -j6 GUEST_OS=none qualification-cm5-native-slots QEMU_TEST_TIMEOUT=300`
+for the [pre-resume CNode checks and two injected launch failures](../../docs/qualification/jan02/cm5-slot-audit/).
 
 ## Six native seL4 boards
 
@@ -1920,7 +1922,9 @@ The dedicated trusted issuer needs compare/read rights over its inputs,
 grant keys, start keys and pool metadata. Give it writes to the seven
 specific grant keys, the six `cm5/pool/board/BOARD` entries, the single
 `cm5/pool/tenant/TENANT` entry and `cm5/pool/job/JOB`. Only a separate
-fencing authority may write `cm5/pool/fence/JOB`. Never give the issuer
+fencing authority may write `cm5/pool/fence/JOB`. Grant that authority
+read access to this exact fence and its corresponding `cm5/pool/job/JOB`
+for the conditional assertion below. Never give the issuer
 write access to inventory, quotas, fences or starts. Keep the existing
 exact-key worker and coordinator permissions. Use a new private directory
 and allocation-specific credentials. On the trusted issuer host, with
@@ -1961,8 +1965,8 @@ seven processes start simultaneously.
 * After even one start, keep capacity occupied across timeouts, crashes
   and partitions. Stop new launches, revoke launch access and independently
   fence all seven participants and their writable resources. Maintain
-  exclusion through retirement. Only then may the fencing authority write
-  the exact allocation ID without a trailing newline to the job fence key.
+  exclusion through retirement. Only then may the fencing authority
+  [record the fence](#record-an-independent-fence).
   Use `retire` with the original request and issuer credentials. The
   recorded assertion cannot itself stop a process or a machine.
 * Submit either release transaction as above with fresh files. Expect
@@ -1974,6 +1978,73 @@ seven processes start simultaneously.
 [Mixed QEMU evidence](../../docs/qualification/dec31/cm5-atomic/) covers
 one software pool. Whole-board admission does not enforce local CPU or
 memory budgets, GPU isolation, board identity, or automatic recovery.
+
+### Record an independent fence
+
+After independently stopping all possible writers and blocking new launches,
+use the fencing identity on the trusted operator host. Check the job and
+allocation ID against the exclusion record. For the original allocation
+use the original request. For a replacement use `record-fence-resumed`
+and the exact committed handoff JSON, including all earlier transitions.
+Keep exclusion in force throughout the next transfer or retirement.
+
+```sh
+set -eu
+umask 077
+attempt=$(mktemp -d)
+"$tool" record-fence <request.json >"$attempt/fence.txn"
+/usr/bin/timeout -k 2 12 env -i ETCDCTL_API=3 "$(command -v etcdctl)" \
+    --endpoints="$endpoint" --command-timeout=6s --insecure-transport=false \
+    --cacert=member.crt --cert=fencer.crt --key=fencer.key \
+    txn <"$attempt/fence.txn" >"$attempt/reply"
+printf 'SUCCESS\n\nOK\n' | cmp - "$attempt/reply"
+```
+
+The transaction requires the exact active ID. The original requires
+an absent fence. Each successor requires its immediate predecessor's
+ID in the fence. A repeat fails even if the first submission succeeded.
+On any ambiguity keep dispatch stopped and reconcile both keys against
+the authenticated quorum and independent exclusion record. Never delete
+the fence or retry with a blind put. A delayed put could overwrite a
+newer assertion. The trusted fencing identity still has direct write
+access to that one key. Neither etcd nor this command enforces physical
+exclusion. See the [mixed fleet checks](../../docs/qualification/jan02/cm5-fence/).
+
+### Reconcile an uncertain fence submission
+
+Keep dispatch stopped and independent exclusion in force. From the same
+trusted operator environment, use a fresh directory, the same authenticated
+quorum and the exact request submitted above. For a replacement, set
+`suffix=-resumed` and `input=handoff.json` for the committed transition.
+
+```sh
+set -eu
+umask 077
+attempt=$(mktemp -d)
+suffix=
+input=request.json
+"$tool" "inspect-fence$suffix" <"$input" >"$attempt/read.txn"
+/usr/bin/timeout -k 2 12 env -i ETCDCTL_API=3 "$(command -v etcdctl)" \
+    --endpoints="$endpoint" --command-timeout=6s --insecure-transport=false \
+    --cacert=member.crt --cert=fencer.crt --key=fencer.key \
+    txn <"$attempt/read.txn" >"$attempt/reply"
+"$tool" "check-inspect-fence$suffix" "$attempt/reply" <"$input"
+```
+
+`observed-fence-record ID` means that one read-only snapshot matched both
+the active job and the recorded assertion. Verify the ID against the
+independent exclusion record. A saved reply alone cannot prove freshness,
+who submitted the assertion or whether writers have stopped. Use the
+existing conditional handoff or retirement transaction for any transition.
+On any error keep the holds and fence intact and investigate. The check
+uses the [existing fencer permissions](../../docs/qualification/jan02/cm5-inspect-fence/).
+
+To rehearse [a lost write reply](../../docs/qualification/jan02/cm5-fence-cut/)
+in a disposable mixed QEMU fleet, use
+`make GUEST_OS=none qualification-cm5-fleet-fence-cut CM5_LAB="$(mktemp -d)"`
+with the mixed-fleet prerequisites. The test interrupts only its private
+client connection. It checks both the initial assertion and the eighth
+successor against independent reads. Keep the test lab private.
 
 ### Check an uncertain reservation before any start
 
@@ -1999,8 +2070,8 @@ timeout -k 2 12 env -i ETCDCTL_API=3 "$(command -v etcdctl)" \
 Both transaction branches read the job. The success branch requires its
 active allocation ID, exact grants, board and tenant holds, enrolled
 leaves, quota, fence and absence of all seven current starts. For a
-transfer it also requires the source fence and all seven prior start
-keys at version one. A paused quota alone can cause FAILURE while the
+transfer it also requires the source fence, seven original starts and
+the exact recovery start history. A paused quota alone can cause FAILURE while the
 same active ID is returned. Check the complete reply with the tool.
 
 `observed-unstarted` reports one point in time. This check cannot
@@ -2010,6 +2081,65 @@ etcdctl invocation together. Any failure leaves the outcome unresolved.
 Keep exclusion, reconcile conflicting or started jobs separately and
 never infer permission to resubmit, free boards or launch from a saved
 reply. See the [mixed fleet evidence](../../docs/qualification/dec31/cm5-inspect/).
+
+### Recover the participant mask
+
+Before moving the current fence, use the same private, authenticated
+procedure above with `inspect-starts` and `check-inspect-starts` on the
+original reservation. For a resumed allocation use `inspect-starts-resumed`
+and `check-inspect-starts-resumed` on the exact committed handoff. Keep
+the complete etcdctl 3.5.16 simple output in a fresh file. Stop on any
+command failure. Never parse a job ID from the failure branch as success.
+
+The issuer reads the seven start keys and job in one transaction. It
+checks the active allocation and the same prerequisites as inspection,
+allowing each current start to be absent or at version one. The checker
+emits JSON with `allocation`, `epoch`, `started_coordinator` and
+`started_workers`. Bit i represents slot i in the request (0 through 5).
+A set bit records consumption of a one-use grant. It says nothing about
+whether the process ran, finished or still owns anything. The query
+does not expose nonce values or validate their contents.
+
+Use the observation to prepare the prior step of a recovery request.
+A later start can invalidate the mask. Independently exclude old owners,
+verify the checkpoint and require the existing atomic transfer to match
+all starts. A mismatch requires investigation. Never clear a start to
+make a retry succeed. A saved reply cannot establish freshness or its
+own origin. This assumes trusted storage administrators and no deletion
+and recreation of start keys. See [mixed fleet results](../../docs/qualification/jan01/cm5-starts/).
+
+### Lost cancellation reply
+
+For an original reservation only, keep dispatch stopped. Repeat the
+authenticated read procedure above with `inspect-cancelled` and
+`check-inspect-cancelled` on the original request in a fresh private
+directory. Only `observed-cancelled ID` confirms the cancelled job,
+absent fence, seven absent starts, and all fourteen holds and grants
+absent together. A matching cancelled ID on FAILURE is inconclusive,
+including after board reuse. Preserve exclusion and investigate. Do
+not replay the cancellation or clear another job's keys.
+
+This snapshot cannot detect deleted starts or a rolled-back store.
+It grants no permission to launch or reuse a job ID. A resumed job
+requires fencing and retirement. See the
+[cancellation trial](../../docs/qualification/jan01/cm5-cancel/).
+
+### Lost retirement reply
+
+For a lost `retire` reply, repeat the read-only procedure above with
+`inspect-retired` and `check-inspect-retired`. For `retire-resumed` use
+`inspect-retired-resumed` and `check-inspect-retired-resumed` with the
+same final handoff JSON. Use a fresh private directory every time.
+
+Only `observed-retired ID` confirms the matching retired job and fence
+with all six board holds, the tenant hold and seven grants absent at
+the inspection revision. Starts remain consumed. The check does not
+validate inventory, quota or start history. A later allocation may
+already hold a board. In that case even a matching retired ID comes
+back on the FAILURE branch. Leave the outcome unresolved, preserve
+exclusion and investigate through the operator. Never retry a release,
+clear another allocation or authorize a launch from an inspection.
+See the [quorum results](../../docs/qualification/jan01/cm5-terminal/).
 
 ### Fenced checkpoint handoff
 
@@ -2025,15 +2155,15 @@ Workers retain the original local list and check the delivered list.
 
 Generate `handoff-id` and `resume` with the same CLI and private files.
 Submit the latter as a single issuer transaction as above. It compares
-the source fence, active record, holds, grants, inventory, quota, seven
-consumed starts per prior epoch and seven absent target starts. SUCCESS replaces the
+the source fence, active record, holds, grants, inventory, quota, all
+original starts, the recorded recovery starts and seven absent target starts. SUCCESS replaces the
 active ID, seven holds and seven grants in place. Verify the committed
 ID and all grants before launching replacements. On FAILURE or a lost
 reply inspect the quorum and preserve exclusion. Another retirement
 or resume may have won. Never issue individual grants as a fallback.
 
 After stopping and independently fencing the replacements, have the
-fencing authority update the job fence with the handoff ID. Submit
+fencing authority use `record-fence-resumed` with that handoff. Submit
 `retire-resumed` using the same handoff request. Retain all epochs'
 start records. See [the mixed restart trial](../../docs/qualification/dec31/cm5-handoff/).
 
@@ -2065,12 +2195,44 @@ checkpoint bytes and digest. Preserve the mask on all later transfers.
 The transaction requires version one for the coordinator and each observed
 worker, zero for every other worker. Never create missing starts. If the
 comparison fails, inspect the committed state and reconcile before retrying.
-An earlier release can win the race. Partial original launches or a missing
-coordinator start do not qualify for this path.
+An earlier release can win the race. Partial original launches remain unsupported.
+
+If a replacement was committed but **no participant started**, first
+exclude any delayed coordinator, workers and writable resources, and
+independently fence that allocation by its handoff ID. Verify no new
+work, retain the exact input checkpoint and record both
+`"started_coordinator": false` and `"started_workers": 0` in its
+[history entry](../../docs/qualification/jan01/cm5-unstarted/final/unstarted.json).
+Omitting the coordinator flag means true. False requires an explicit
+zero worker mask. The transfer compares all seven starts to version zero
+in the same transaction as the grant replacement. The successor ID
+distinguishes this case from a started coordinator with zero workers.
+Keep both fields on subsequent transfers. Key absence alone cannot
+prove shutdown or protect against deletion or rollback of quorum state.
+
+For this one case the issuer can generate the next request. After
+confirming the committed predecessor, excluding delayed launches and
+writable resources, and verifying the same checkpoint and still-current
+revocation list, select a fresh 32-character lowercase hex epoch.
+Use a new private output directory. Keep the original request.
+
+    umask 077
+    attempt=$(mktemp -d)
+    "$tool" retry-unstarted "$epoch" < committed.json > "$attempt/next.json" &&
+        "$tool" resume < "$attempt/next.json" > "$attempt/transfer.txn"
+
+The command is offline. It cannot fence a predecessor or determine
+whether any participant started. Submit only after the independent
+fence is recorded. Require a successful transfer and fresh inspection
+as above. Never treat a generated request as committed. If the list
+has changed, use the reviewed handoff procedure with current policy.
+Never infer a missing start from an unavailable quorum.
 
 The issuer bounds the history at eight transfers per job to bound request
-and transaction size. The live test exercises two transfers. Deeper chains
-have only CLI tests. At the limit keep the reservation fenced until
+and transaction size. The [eight-transfer run](../../docs/qualification/jan01/cm5-eight/)
+exercises seven unstarted replacements. Chains with active or partially
+started replacements have live coverage through two transfers. At the
+limit keep the reservation fenced until
 retirement. Never shorten history to reuse a job or epoch.
 
 ## One start per issuer epoch on Linux

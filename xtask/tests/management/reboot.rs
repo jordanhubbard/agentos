@@ -6,6 +6,20 @@ use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::ExitStatusExt;
 
+#[path = "reboot/counters.rs"]
+mod counters;
+#[path = "reboot/flags.rs"]
+pub(super) mod flags;
+#[path = "reboot/pause.rs"]
+mod pause;
+#[path = "reboot/queue.rs"]
+mod queue;
+pub(super) use queue::STATUS;
+#[path = "reboot/tx.rs"]
+mod tx;
+#[path = "reboot/uart.rs"]
+mod uart;
+
 // One direct OpenSSH child, one remote shell, no reconnection. Never
 // interpolate target output into the privileged command stream.
 struct Shell {
@@ -76,6 +90,41 @@ fn restart_boundary() -> Result<()> {
     Ok(())
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum LateStatus {
+    Resume,
+    SavedResume,
+    Short,
+    Fence,
+}
+
+impl LateStatus {
+    // Saved boots must reject conflicting probes before dispatch. Recheck here
+    // for callers that exercise a restart without going through saved::session.
+    pub(super) fn validate_observation(self) -> Result<bool> {
+        let flags = env::var_os("AOS_LATE_FLAGS").is_some();
+        let port = env::var_os("AOS_PORT_AUDIT").is_some();
+        let queue = env::var_os("AOS_QUEUE_AUDIT").is_some();
+        if self == Self::Fence {
+            ensure!(
+                !flags,
+                "AOS_LATE_FLAGS is incompatible with fence injection"
+            );
+            ensure!(
+                port && queue,
+                "fence requires AOS_PORT_AUDIT and AOS_QUEUE_AUDIT"
+            );
+        }
+        ensure!(!queue || port, "queue audit requires AOS_PORT_AUDIT");
+        ensure!(
+            !flags || (port && queue && env::var_os("AOS_LATE_TX").is_some()),
+            "late flags require AOS_LATE_TX, AOS_PORT_AUDIT and AOS_QUEUE_AUDIT"
+        );
+        pause::Trial::mode(flags)?;
+        Ok(flags)
+    }
+}
+
 pub(super) fn exercise(
     client: &Client,
     cmd: &mut Command,
@@ -84,7 +133,9 @@ pub(super) fn exercise(
     arm: bool,
     archive: &Path,
     initial: &[u8],
+    late: LateStatus,
 ) -> Result<()> {
+    let observe = arm && late.validate_observation()?;
     fs::create_dir(out)?;
     let mut events = File::create_new(out.join("events.jsonl"))?;
     let boot = management_boot(client)?;
@@ -123,6 +174,14 @@ pub(super) fn exercise(
         json!({"prior_pid":prior,"reaped_us":reaped,"absent_shell_us":absent,"ssh_pid":shell.process.0.id(),"remote_shell_pid":shell.remote_pid,"boot_id":boot,"prefix":initial.len()})
     )?;
     let launched = t.elapsed().as_micros();
+    if observe {
+        cmd.args(["-qmp", "unix:late.qmp,server=on,wait=off"]);
+    }
+    if arm && env::var_os("AOS_LATE_UART").is_some() {
+        for event in ["pl011_fifo_rx_put", "pl011_read_fifo", "pl011_write"] {
+            cmd.args(["-trace", event]);
+        }
+    }
     *target = vm(cmd, &out.join("target.qemu"))?;
     let marker = if arm {
         "AOS node management UART ready"
@@ -219,7 +278,36 @@ pub(super) fn exercise(
     ensure!(management_boot(client)? == boot && target.0.try_wait()?.is_none());
     shell.check("verified", &boot, role)?;
     if arm {
-        interrupted_status(client, target, out, &mut shell)?;
+        let tx = if env::var_os("AOS_LATE_TX").is_some() {
+            Some(
+                cmd.get_current_dir()
+                    .ok_or_else(|| anyhow::anyhow!("missing target directory"))?
+                    .join("control.tx"),
+            )
+        } else {
+            None
+        };
+        let mut pause = pause::Trial::new(cmd, observe)?;
+        let result = interrupted_status(client, target, out, &mut shell, tx, late, pause.as_mut());
+        if observe && out.join("control.tx").is_file() {
+            let sample = flags::record(cmd, out);
+            if let Err(e) = &sample {
+                eprintln!("post-verdict observation: {e}");
+            }
+            if let Some(p) = &pause {
+                let observation = p.finish(out);
+                if let Err(e) = &observation {
+                    eprintln!("clock observation: {e}");
+                }
+                if result.is_ok() {
+                    observation?;
+                }
+            }
+            result?;
+            sample?;
+        } else {
+            result?;
+        }
     }
     writeln!(
         events,
@@ -315,15 +403,29 @@ fn interrupted_status(
     target: &mut Vm,
     out: &Path,
     shell: &mut Shell,
+    tx: Option<PathBuf>,
+    late: LateStatus,
+    mut pause: Option<&mut pause::Trial>,
 ) -> Result<()> {
     let pid = target.0.id() as libc::pid_t;
     ensure!(target.0.try_wait()?.is_none());
+    if let Some(p) = pause.as_deref_mut() {
+        p.before_stop()?;
+    }
     // SAFETY: an owned, unreaped child. Vm also kills stopped children on error.
     unsafe {
         ensure!(libc::kill(pid, libc::SIGSTOP) == 0);
         let mut status = 0;
         ensure!(libc::waitpid(pid, &mut status, libc::WUNTRACED) == pid);
         ensure!(libc::WIFSTOPPED(status) && libc::WSTOPSIG(status) == libc::SIGSTOP);
+        if let Some(p) = pause.as_deref_mut() {
+            p.stopped = Some(Instant::now());
+        }
+    }
+    counters::snapshot(client, out, 0)?;
+    let probe = queue::Probe::attach(target)?;
+    if let Some(p) = &probe {
+        p.sample("before", out, &[])?;
     }
     let lost = client.noninteractive(
         &client.key,
@@ -338,11 +440,23 @@ fn interrupted_status(
         lost.status.code() == Some(142) && lost.stdout == b"exit=142\n",
         "{lost:?}"
     );
+    counters::snapshot(client, out, 1)?;
+    if let Some(p) = &probe {
+        p.sample("alarm", out, queue::STATUS)?;
+    }
     // The timed-out helper closed its port. Arm the independent reader
     // before the target can send a late frame into an unopened channel.
     // Do not consume bytes until the guard has refused the second helper.
     open_late(shell)?;
-    ensure!(unsafe { libc::kill(pid, libc::SIGCONT) } == 0);
+    if late != LateStatus::Fence {
+        if let Some(p) = pause.as_deref_mut() {
+            p.resume = Some(Instant::now());
+        }
+        ensure!(unsafe { libc::kill(pid, libc::SIGCONT) } == 0);
+        if let Some(p) = pause {
+            p.after_resume()?;
+        }
+    }
     sleep(Duration::from_millis(400));
     let retry = client.noninteractive(&client.key, "aos-node 14 status", &[])?;
     let report = json!({"timeout":lost.status.code(),"retry":retry.status.code(),
@@ -358,14 +472,55 @@ fn interrupted_status(
         "{report}"
     );
     // Independent root inspection of the abandoned frame, never clear the lock.
-    let raw = capture_late(shell, out)?;
+    let raw = capture_late(shell, out);
+    if late == LateStatus::Fence {
+        ensure!(raw.is_err());
+        verify_read(out, 143, &[])?;
+        counters::snapshot(client, out, 2)?;
+        counters::verify_pending(out)?;
+        let p = probe.ok_or_else(|| anyhow::anyhow!("missing queue observer"))?;
+        p.sample("fenced", out, queue::STATUS)?;
+        drop(p);
+        history::kill_manager(target, out, "target")?;
+        println!("fenced stopped target {pid} with unanswered STATUS");
+        return Ok(());
+    }
+    let drained = probe.map(|p| p.sample("after", out, &[])).transpose();
+    counters::snapshot(client, out, 2)?;
+    if let Some(path) = tx {
+        use std::io::Read;
+        // First boot reused this command. QEMU must truncate its old log.
+        // Keep one extra byte to make a stale or overlong stream fail.
+        let mut sent = Vec::new();
+        File::open(path)?.take(16 * 39 + 1).read_to_end(&mut sent)?;
+        fs::write(out.join("control.tx"), &sent)?;
+        let count = tx::compare(out, &sent)?;
+        println!("STATUS 14 chardev log {count}/39 bytes after 15 matched replies");
+        ensure!(count == 39, "incomplete STATUS transmit log");
+    }
+    if late == LateStatus::SavedResume && raw.is_err() && verify_read(out, 143, &[]).is_ok() {
+        return Err(raw.unwrap_err().context(saved::NoReply));
+    }
+    let raw = raw?;
+    drained?;
     check_late(out, &raw)?;
+    if env::var_os("AOS_PORT_AUDIT").is_some() {
+        counters::verify_dir(out)?;
+    }
     fs::write(out.join("late.bin"), raw)?;
     println!("late STATUS 14 matched terminal counters after guarded refusal");
     Ok(())
 }
 
 fn check_late(out: &Path, raw: &[u8]) -> Result<()> {
+    ensure!(
+        raw == expected_late(out)?,
+        "late response differs from STATUS 13"
+    );
+    Ok(())
+}
+
+fn expected_late(out: &Path) -> Result<Vec<u8>> {
     let rows = fs::read_to_string(out.join("node.jsonl"))?;
     let last: serde_json::Value = serde_json::from_str(rows.lines().last().unwrap_or(""))?;
     let reply = &last["reply"];
@@ -383,8 +538,7 @@ fn check_late(out: &Path, raw: &[u8]) -> Result<()> {
         expected.extend(n.to_le_bytes());
     }
     expected.push(expected.iter().fold(0, |a, b| a ^ b));
-    ensure!(raw == expected, "late response differs from STATUS 13");
-    Ok(())
+    Ok(expected)
 }
 
 pub(super) fn replay_late(out: &Path) -> Result<()> {
@@ -674,4 +828,26 @@ fn fragment_archive() -> Result<()> {
         ensure!(!dir.join("late.bin").try_exists()?);
     }
     Ok(())
+}
+
+#[test]
+#[ignore = "private Arm virt management audit with debugfs counters"]
+fn port_audit() -> Result<()> {
+    ensure!(env::var_os("AOS_PORT_AUDIT").is_some());
+    report("MGMT_RESULT", |out| {
+        let tmp = tempfile::tempdir()?;
+        prepare_inputs(tmp.path())?;
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        run_stage(
+            repo,
+            out,
+            tmp.path(),
+            "arm-runtime",
+            "arm-installer",
+            Media::Standard,
+        )?;
+        tmp.close()?;
+        fs::write(out.join("result.json"), b"{\"passed\":true}")?;
+        Ok(())
+    })
 }

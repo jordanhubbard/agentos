@@ -1,0 +1,9 @@
+x86_64-linux-gnu-gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+GNU ld (GNU Binutils for Ubuntu) 2.42
+as
+aarch64-linux-gnu-gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+GNU ld (GNU Binutils for Ubuntu) 2.42
+/var/tmp/aos-pcsdk.nebnR7ZF/gnu/usr/bin/../lib/gcc-cross/aarch64-linux-gnu/13/../../../../aarch64-linux-gnu/bin/as
+riscv64-unknown-elf-gcc (13.2.0-11ubuntu1+12) 13.2.0
+GNU ld (2.42-1ubuntu1+6) 2.42
+/var/tmp/aos-pcsdk.nebnR7ZF/gnu/usr/bin/../lib/gcc/riscv64-unknown-elf/13.2.0/../../../riscv64-unknown-elf/bin/as

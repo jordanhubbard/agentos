@@ -1,0 +1,133 @@
+{
+  "max_elapsed_ns": [
+    1601172061,
+    1382033797
+  ],
+  "min_after": [
+    1688,
+    3258
+  ],
+  "order": [
+    "debug",
+    "release-uart"
+  ],
+  "passed": false,
+  "passes": [
+    1,
+    3
+  ],
+  "rows": [
+    {
+      "after": 2652,
+      "before": 190,
+      "elapsed_ns": 1269027874,
+      "mode": "disk-pc",
+      "passed": false,
+      "profile": "debug",
+      "window": {
+        "cpu_ns": 167089184,
+        "slices": 1245,
+        "span_ns": 544644578,
+        "wait_ns": 5701906
+      }
+    },
+    {
+      "after": 8215,
+      "before": 116,
+      "elapsed_ns": 1284777502,
+      "mode": "disk-pc",
+      "passed": true,
+      "profile": "release-uart",
+      "window": {
+        "cpu_ns": 170850434,
+        "slices": 1851,
+        "span_ns": 514622845,
+        "wait_ns": 2838506
+      }
+    },
+    {
+      "after": 8435,
+      "before": 132,
+      "elapsed_ns": 1351390034,
+      "mode": "disk-pc",
+      "passed": true,
+      "profile": "release-uart",
+      "window": {
+        "cpu_ns": 179151807,
+        "slices": 2228,
+        "span_ns": 568985691,
+        "wait_ns": 1391387
+      }
+    },
+    {
+      "after": 3085,
+      "before": 115,
+      "elapsed_ns": 1601172061,
+      "mode": "disk-pc",
+      "passed": false,
+      "profile": "debug",
+      "window": {
+        "cpu_ns": 154151645,
+        "slices": 1241,
+        "span_ns": 535226443,
+        "wait_ns": 8466430
+      }
+    },
+    {
+      "after": 3258,
+      "before": 264,
+      "elapsed_ns": 1197809273,
+      "mode": "disk-pc",
+      "passed": false,
+      "profile": "release-uart",
+      "window": {
+        "cpu_ns": 173224269,
+        "slices": 1691,
+        "span_ns": 526383117,
+        "wait_ns": 12252847
+      }
+    },
+    {
+      "after": 5496,
+      "before": 200,
+      "elapsed_ns": 1315595112,
+      "mode": "disk-pc",
+      "passed": true,
+      "profile": "debug",
+      "window": {
+        "cpu_ns": 158925784,
+        "slices": 1415,
+        "span_ns": 548049285,
+        "wait_ns": 3745317
+      }
+    },
+    {
+      "after": 1688,
+      "before": 152,
+      "elapsed_ns": 1299067714,
+      "mode": "disk-pc",
+      "passed": false,
+      "profile": "debug",
+      "window": {
+        "cpu_ns": 162676667,
+        "slices": 1355,
+        "span_ns": 529040422,
+        "wait_ns": 3107994
+      }
+    },
+    {
+      "after": 4193,
+      "before": 368,
+      "elapsed_ns": 1382033797,
+      "mode": "disk-pc",
+      "passed": true,
+      "profile": "release-uart",
+      "window": {
+        "cpu_ns": 173620493,
+        "slices": 1761,
+        "span_ns": 545763150,
+        "wait_ns": 2949839
+      }
+    }
+  ]
+}

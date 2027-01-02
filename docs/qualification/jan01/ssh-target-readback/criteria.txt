@@ -1,0 +1,8 @@
+#468. Disposable KVM UEFI setup without COM, restricted loopback, separate
+private administrator. Check independent pins before writes, compare both
+attached capacities, refuse premature confirmation, cancel, then install
+both synthetic USB disks. Prove root PTY and menu, wrong host and operator
+denials and revocation in the running installer. After shutdown retain open
+files across both PC boots and Pi payload read, check identity and hashes
+before and after, and require outer success only after cleanup. Reject wrong
+profile, key, pin or reader. No physical, Pi execution or target SSH claim.

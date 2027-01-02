@@ -1,0 +1,19 @@
+{
+  "base_sha256": "f86cd040f5d64650147fe1140bab6beb8d471f9d0df3e80df6ad2f2a9c5b2cc1",
+  "diagnostic_only": true,
+  "host_pub_sha256": "9e6de5415873b2a479181a0bed2910915a5a11ca2626c68d9c638d467cff038a",
+  "installed_ssh": false,
+  "installer": "/var/tmp/aos-ctrl-read.C3S6EVXX/kit/ssh-setup.raw",
+  "operator_check": "/var/tmp/aos-ctrl-read.C3S6EVXX/kit/write/operator.json",
+  "passed": true,
+  "pc99_sha256": "8769ee1b4d80cff9fd70523da7313ae5cca7829852debbf1bc3d4de2c402ae2b",
+  "pc_observer": "/var/tmp/aos-ctrl-read.C3S6EVXX/kit/write/observer.json",
+  "physical": false,
+  "pi5b_sha256": "d33284e9a42d2cbdca2f94b915da2ffb4fffabd388911eced4db3b513c8c6787",
+  "pi_executed": false,
+  "pi_uart_control": true,
+  "provision": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/provision-JCSDiC/result.json",
+  "schema": 1,
+  "setup_bytes": 201327104,
+  "sha256": "0716d1e1bbf49ddcb8abde602f4ae7625f55a873762dd5b5a63e3e86b8ee7ab3"
+}

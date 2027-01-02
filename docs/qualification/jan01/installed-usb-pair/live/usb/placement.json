@@ -1,0 +1,16 @@
+{
+  "receipt": {
+    "after": 14449,
+    "before": 879,
+    "epoch": 2,
+    "request": "ad8ef1656238bf485e6ffa680bdfc29d",
+    "retired": 1,
+    "seq": 6,
+    "stopped": [
+      15096,
+      0,
+      15100,
+      0
+    ]
+  }
+}

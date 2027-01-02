@@ -1,0 +1,4 @@
+Compare default and relocated inputs for pinned drivers and RTL firmware.
+Only HID from bundle for keyboard. Fail closed on missing, corrupt, symlink and FIFO inputs
+in an explicit root. Rehearse fitted keyboard and SSH builds in QEMU with
+relocated inputs, retain failures, run host regression. No physical operations.

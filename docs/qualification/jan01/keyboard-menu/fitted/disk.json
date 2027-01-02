@@ -1,0 +1,20 @@
+{
+   "partitiontable": {
+      "label": "gpt",
+      "id": "04F204A2-3D54-4D2F-8092-506D090F0FCF",
+      "device": "/var/tmp/release010.STNIHMGO/main/_build/evidence/keyboard-rWBJdP/installer-fitted.raw",
+      "unit": "sectors",
+      "firstlba": 34,
+      "lastlba": 524255,
+      "sectorsize": 512,
+      "partitions": [
+         {
+            "node": "/var/tmp/release010.STNIHMGO/main/_build/evidence/keyboard-rWBJdP/installer-fitted.raw1",
+            "start": 2048,
+            "size": 258048,
+            "type": "C12A7328-F81F-11D2-BA4B-00A0C93EC93B",
+            "uuid": "4FD3DFB7-474E-45CD-A099-BF3BE2ED6914"
+         }
+      ]
+   }
+}

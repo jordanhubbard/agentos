@@ -1,0 +1,23 @@
+{
+  "base_transfer": {
+    "directory": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/installer-local-kit-ymGkKM/transfer",
+    "manifest_sha256": "ffab6516a3da64925e1e9e9eba6dcc4553a592b817c3b2bceb594554a7cd24d6"
+  },
+  "diagnostic_only": true,
+  "fit": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/keyboard-ptOApF/fit/result.json",
+  "installer": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/keyboard-ptOApF/installer-fitted.raw",
+  "keyboard": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/keyboard-ptOApF/keyboard/result.json",
+  "package": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/installer-local-kit-ymGkKM/result.json",
+  "passed": true,
+  "pc99_bytes": 201327104,
+  "physical": false,
+  "pi5b_bytes": 136315904,
+  "provision": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/provision-VML7oj/result.json",
+  "schema": 1,
+  "setup_bytes": 251660288,
+  "sha256": "6af6258a7b01cbf114bd78c3394f99505631ab90b0d33f3a43d857b74f55f5d0",
+  "transfer": {
+    "directory": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/keyboard-ptOApF/fitted-transfer",
+    "manifest_sha256": "b65adc7e371bd5ba78ad02c74192949f2d1c2e9862aad9454cb87d2248b06d8c"
+  }
+}

@@ -1,0 +1,4 @@
+Require unmodified davisual 2.1 visual and graphics tests, exact Linux
+plain output and a supervised PTY round trip with restored settings
+under a FreeBSD kernel. Run SDK code unprivileged in offline QEMU.
+No framebuffer, physical hardware or agentOS guest acceptance implied.

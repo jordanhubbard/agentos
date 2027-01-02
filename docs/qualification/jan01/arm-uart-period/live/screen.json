@@ -1,0 +1,97 @@
+{
+  "max_elapsed_ns": [
+    1064839361,
+    1133402595
+  ],
+  "min_after": [
+    7871,
+    3385
+  ],
+  "order": [
+    "stock",
+    "uart"
+  ],
+  "passed": false,
+  "passes": [
+    4,
+    2
+  ],
+  "rows": [
+    {
+      "after": 7871,
+      "before": 406,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 938401818,
+      "manager": "9e83514d-7186-4372-a5b9-06485c2b6696",
+      "passed": true,
+      "physical": false,
+      "profile": "stock"
+    },
+    {
+      "after": 6235,
+      "before": 209,
+      "digest": "be52cc6e0a2c65dc4f896ff8ae8445d52f7febb7c1608422b360079c3bce59c4",
+      "elapsed_ns": 1133402595,
+      "manager": "6c3d4dd6-91d6-4a1a-83c6-84401e6d1736",
+      "passed": true,
+      "physical": false,
+      "profile": "uart"
+    },
+    {
+      "after": 10843,
+      "before": 168,
+      "digest": "be52cc6e0a2c65dc4f896ff8ae8445d52f7febb7c1608422b360079c3bce59c4",
+      "elapsed_ns": 881900951,
+      "manager": "40e8ef55-8263-4265-b860-baee44fb38f7",
+      "passed": true,
+      "physical": false,
+      "profile": "uart"
+    },
+    {
+      "after": 8325,
+      "before": 400,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 980751695,
+      "manager": "45ff142c-4d71-4615-b47b-3eb66445d4b3",
+      "passed": true,
+      "physical": false,
+      "profile": "stock"
+    },
+    {
+      "after": 3385,
+      "before": 33,
+      "elapsed_ns": 1095039276,
+      "manager": "83ae322e-cc29-42c7-9c16-eed5257de8d3",
+      "passed": false,
+      "profile": "uart"
+    },
+    {
+      "after": 10785,
+      "before": 678,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 1064839361,
+      "manager": "7d82370d-ddad-4030-aae1-8d6b36f0fa27",
+      "passed": true,
+      "physical": false,
+      "profile": "stock"
+    },
+    {
+      "after": 9770,
+      "before": 640,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 1028052593,
+      "manager": "1a29b0b0-7f3f-42b3-88bf-10cabbabfcf3",
+      "passed": true,
+      "physical": false,
+      "profile": "stock"
+    },
+    {
+      "after": 3665,
+      "before": 262,
+      "elapsed_ns": 1041127483,
+      "manager": "780e0de2-9de9-4097-bb69-18a88c4d2657",
+      "passed": false,
+      "profile": "uart"
+    }
+  ]
+}

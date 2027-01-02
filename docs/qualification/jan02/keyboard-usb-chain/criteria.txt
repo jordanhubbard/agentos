@@ -1,0 +1,8 @@
+Keep preparation.tar read-only. Export an opt-in writer independently,
+including rebuild sources and operator instructions. Repeat the export
+and verify archive equality. Rehearse the exported writer on an isolated
+file-backed USB drive under QEMU. Reconnect read-only, reject damage,
+boot the verified setup bytes, require two cancellations with zero writes,
+both full target hashes, both PC console paths and Pi payload readback.
+Refuse a substituted setup copy before QEMU launch. Retain existing
+writer and keyboard tests. No physical writes, Pi execution or SSH claim.

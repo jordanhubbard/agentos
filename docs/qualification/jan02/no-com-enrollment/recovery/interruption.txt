@@ -1,0 +1,5 @@
+Error: journal completion unconfirmed, do not resubmit
+
+Caused by:
+    0: journal writer unavailable
+    1: lock acquisition failed because the operation would block

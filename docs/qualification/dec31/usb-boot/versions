@@ -1,0 +1,22 @@
+235da275ddc405c872e0746c83434e241b465a16
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+OpenSSH_10.2p1 Ubuntu-2ubuntu3.8, OpenSSL 3.5.5 27 Jan 2026
+OpenSSL 3.5.5 27 Jan 2026 (Library: OpenSSL 3.5.5 27 Jan 2026)
+*** Zstandard CLI (64-bit) v1.5.7, by Yann Collet ***
+e7d9a142b84e15aca303510355f852c5a60ba63f16d37048439e140ae11b7393  /lib/modules/7.0.0-48-generic/kernel/drivers/usb/storage/usb-storage.ko.zst
+f913bd9c704ac8a5fc7f06603d8edc5f93714e9ebadade2a846c4cb0beb410a3  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/current-efi/dep/boot/vmlinuz-7.0.0-48-generic
+1f9bcaf8281c0ad3ba627f7b3347d6f9eab0d73f4d6d033a0cb206f7f0328947  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/current-efi/dep/usr/sbin/dropbear
+f38fb01792e502f7d9a19e878eb1b388b549011bade19e76b1b1cc48537c945d  /usr/share/ovmf/OVMF.fd
+busybox-static	1:1.37.0-7ubuntu1
+dosfstools	4.2-1.2build1
+gdisk	1.0.10-2build1
+grub-common	2.14-2ubuntu2.1
+grub-efi-amd64-bin	2.14-2ubuntu1
+jq	1.8.1-4ubuntu2.2
+libzstd1:amd64	1.5.7+dfsg-3ubuntu0.1
+libzstd1:i386	1.5.7+dfsg-3ubuntu0.1
+linux-image-7.0.0-48-generic	7.0.0-48.48
+ovmf	2025.11-3ubuntu7.4
+mcopy (GNU mtools) 4.0.49

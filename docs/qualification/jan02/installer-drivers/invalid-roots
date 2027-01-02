@@ -1,0 +1,7 @@
+root='' rc=2
+Error: absolute MGMT_DRIVER_ROOT required
+root='relative' rc=2
+Error: absolute MGMT_DRIVER_ROOT required
+root='/var/tmp/aos-drivers.4NUckS3M/absent' rc=2
+Error: modules/7.0.0-48-generic/kernel/drivers/hid/hid.ko.zst
+    No such file or directory (os error 2)

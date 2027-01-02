@@ -1,0 +1,23 @@
+{
+  "historical": true,
+  "intent": {
+    "job": "arm-progress",
+    "manager": "84199cdd-a4f9-4959-a577-2849f5df80b3",
+    "request": "139451ae37076e6225743166e90128b5",
+    "version": 1
+  },
+  "receipt": {
+    "after": 7231,
+    "before": 421,
+    "epoch": 2,
+    "request": "139451ae37076e6225743166e90128b5",
+    "retired": 1,
+    "seq": 6,
+    "stopped": [
+      7731,
+      0,
+      7734,
+      0
+    ]
+  }
+}

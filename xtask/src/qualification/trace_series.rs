@@ -10,6 +10,10 @@ mod campaign;
 
 const BOOTS: usize = 30;
 const CURSOR_IMAGE: &str = "705099fc02dd576b5b16532356bb91b696621f009bf952448386c2d1fd2c3b07";
+const FIFO_DRAIN_IMAGES: [&str; 2] = [
+    "14dd85765921f84d3eeb3ecb0e86d44179bb1d91d577cf7a5a27a861533652bc",
+    "0bb615962528b77d3615d3086e3db1ec6093f6915b186a1ca75fab6d21f4cdcb",
+];
 const ASYM_DRAIN_IMAGES: [&str; 2] = [
     "6f0e64ce35644165c0fae602bb9db2c435eb9de76c21689d878a4bb3ce9b4a3b",
     "a42aa5d3ea8af39b0fb5b8edd4d67c299ecac959a207d7f4031300069d08515e",
@@ -83,6 +87,7 @@ const INVERT_IMAGE: &str = "d0f12754f7f095f35844d3f7ff174fe93d632936c4187f776c3f
 const INVERT_SUFFIX: &str = " lab reversed order v1";
 const FLIP_BATCH_IMAGE: &str = "7fdf021bb5c9cbd831056aefb47f292f1086b43976911fceef718560a50b7380";
 const FLIP_DIRECT_IMAGE: &str = "307585590b77640d63237051c8a4020bcaf7d48d2d602f9e5419da47f1a80dee";
+const FRAME_FLIP_IMAGE: &str = "1f87797c313a38663410d7159338484b15a3ba44881a1cd524b09868e46145d8";
 const FLIP_BATCH_SUFFIX: &str = " lab batch flip v1";
 const FLIP_DIRECT_SUFFIX: &str = " lab direct flip v1";
 
@@ -110,7 +115,8 @@ fn serial_with_host_placement(log: &str) -> Result<&str> {
             FLIP_BATCH_IMAGE,
             FLIP_BATCH_SUFFIX,
             FLIP_DIRECT_IMAGE,
-            FLIP_DIRECT_SUFFIX
+            FLIP_DIRECT_SUFFIX,
+            FRAME_FLIP_IMAGE,
         ]
         .iter()
         .any(|s| log.contains(s)),
@@ -180,6 +186,8 @@ fn checked_serial_body(log: &str) -> Result<&str> {
         !FROZEN_IMAGES.iter().any(|image| log.contains(image))
             && !WORD_TURN_IMAGES.iter().any(|image| log.contains(image))
             && !READY_DRAIN_IMAGES.iter().any(|image| log.contains(image))
+            && !FIFO_DRAIN_IMAGES.iter().any(|image| log.contains(image))
+            && !log.contains("group-brackets")
             && !ASYM_DRAIN_IMAGES.iter().any(|image| log.contains(image))
             && !log.contains("drain-brackets")
             && !READY_SPAN_IMAGES.iter().any(|image| log.contains(image))
@@ -1036,6 +1044,61 @@ fn read_boot(
 // and fault binaries in the dedicated pilot readers only.
 const GROUP_IMAGE: &str = "4fcf313d8a8169a5a0e5f58667276177d4ff85fe9de69de483fc8c2df09c13ae";
 const GROUP_RX: &str = "98f1bd6e90996757fabe57673c19ee67a3926444317a1bac3758bc7cc6bbcc4d";
+// Joint STATUS register loop and grouped collector, plus the new
+// STATUS-only control linked on the same lab base.
+const FRAME_CONTROL: &str = "09f89c4b843b36e01b79d3c00575b2267cefd32696186566f719d7b0abd98ab2";
+const JOINT_PHASES: &str = "c68d65feb35c4832da46e0d09c0ccb85951c4a6d8d66e336cdd1fe78068fd147";
+const FRAME_PHASES: &str = "36e3596abdebb26e33f2b26a7f4fe0e7c5c94750543353e07704f7bfef030522";
+const FRAME_DEEP: &str = "7c6f4869109f2b1c302c8d2be1c7440f308add06336901ec4827a015fd3c90ee";
+const FIVE_CONTROL: &str = "965914d2a8a509603daac9456fab5d3faf194762dee7123dbc2033bec00367fb";
+const MIDCARRY_IMAGE: &str = "7bea2fb1b4d7887dd7d1d05e6cdbd7a33ef1dd9813b4b4da0eefcb9886642e58";
+const MIDCARRY_RX: &str = "7febf3a759b3382dd767049e71bc96afeea12044dc8659f01b5561f1a7f92582";
+const SHARED_CARRY_IMAGE: &str = "8d9b067fa873b29a633c6d64a360dcf60874b8a57a3d268019d81c512c08caac";
+const SHARED_CARRY_RX: &str = "079290413e361d598cb8ab3b9207a52690bb8793d4a9d4fb68bbe90dbc4aec4d";
+const MIDFIFO_IMAGE: &str = "8a4274e91c913654187661ad64fe9619b4ee7a5474999ef24721cd0bc0f86369";
+const MIDFIFO_RX: &str = "aa96057b6c66b730c05127ca2c9a4c3ab025fda5070f8e784b98d41255f410ec";
+const RQ20_IMAGE: &str = "6b49abf4fdb4c4f59718e74e62f4d351de0187483f276bb731bc551d7cbe35f8";
+const RQ20_RX: &str = "8aae44be18af6a91a07c75992c97d6f250870462a43402bd81b92baf9e9fb0b8";
+const SERIAL32_IMAGE: &str = "e90012883fd2a127f9c4954e9d94ce88b8246ddc061a029eacb4136ba010e15d";
+const SERIAL32_RX: &str = "7a9a12a081a9432d4f1d582f8b397f8f51a9437cafbd243c5adfac0626cb5589";
+const SERIAL17_IMAGE: &str = "6b77bbe932051a0e10d9ac09daea56431140b9d7877231ae6349be7a75e87e38";
+const SERIAL17_RX: &str = "0eacf0352e3b8ab95843fdb54e86e0e9d4e80ba0ced896a70071bb33e7e633a0";
+const FIFO3_IMAGE: &str = "f250f157aa84c3aacd51a770a5b3fd202fe1f97f2afbe4b4bd1c73827592dc10";
+const FIFO3_RX: &str = "d5d3b8a3694ee8c3e271f57a2f861e531113ae47f90e611be85f4f6ef2efd6e0";
+const FIFO28_IMAGE: &str = "71ca9532a40662d874a77c6d226cb5d765c68524c93de48538df01f13179ef52";
+const FIFO28_RX: &str = "7f3dab613f967da92d752b06d7c90354dc8ecf4904259be9bd05d599795aa6dc";
+const FIFOHALF_IMAGE: &str = "141c4711c0ba58dec89c408c5cc2446324482e8aaf25fba1995496f040077ede";
+const FIFOHALF_RX: &str = "40c911efc5f09d91d8efdffec916a28b10ed493568e021154671721cb209d027";
+const FIFO25_IMAGE: &str = "21b17be187dcb4a8f3810436242b6efbcdbb21bf57d7e50c7efd85ac98bd4d96";
+const FIFO25_RX: &str = "8754afe31f8f59892c57d4a6423abebe5106e9c3a1fb8e29da380bcd94b13128";
+const FIFO32_IMAGE: &str = "56355a00c8b51078eea3ecf78fe16b64576409ef5ad5b1fe575c8c4f33872756";
+const FIFO32_RX: &str = "5cae89444da5cfad4c75a0a105806df7677bdca4422d927e41ddaca0d17219e9";
+const ALL25_RX: &str = "5fc44ab853401e4827d6b4fd40977d8549a81aff7a1d0676c46bd3786ff8ad0a";
+const ALL25_IMAGE: &str = "a8bd56ca956dfa32226e5947e6cdbca8285e7efc85c06e4552558fd11f69ede3";
+const FRAME_MID_RX: &str = "d29cb7435c06a2f898d6560aa471b0a8d62d1041e4a45302894dcd9edc32d450";
+const FRAME_MID_IMAGE: &str = "615f4f4dbb2029df01bb3de1e19a8336db9127b31774ed2e1e1990c9296745c7";
+const FIVE_IMAGE: &str = "4ae9e76c85fafe219791e8bb26abdd70e904f91569928a3ad88097eed1af91fc";
+const FIVE_RX: &str = "a662315ffdd513502dc312cfb9fef99b5adbf024950aeb29b9fca83ac4c35a41";
+const HALF_RX: &str = "e023eab9f954281a792584ae230aa7aa6af421e9c7f0ac547d50a63f52ec75df";
+const HALF_IMAGE: &str = "c2d9fa777b7add4cc54f511067bc2db1d1bcf6a3442c9b43f056198a93876a49";
+const REQUESTER_HALF_IMAGE: &str =
+    "ed1839355b2764aff78e61bd3b2d9f68bd3a40e9c4dc48cc260a39c7e32cb7bd";
+const SEVEN_ABORTED: &str = "5eede5a519d2dbe32e739bbe105d3a7149c633ba5277f3b36789472ceed4e049";
+const FIFO16_IMAGE: &str = "3841d05d57a4ad481a205287d7e37724ffb471633a4819e7e9aca225c279ad70";
+const FIFO16_RX: &str = "d9f51e87a73958aa0521092eaf8df958175ba67971316f3915ea5be0f424a8fe";
+const TRIO_IMAGE: &str = "0df33298734ddfa7c8a3a76e9c099027f6c50e04f1d1f96e9112bdacfb34b215";
+const TRIO_CONTROL: &str = "051388ed1c54cb39f426bdb1ce0c1219d6f684e0b58031c95d64f97524ad6138";
+const TRIO_RX: &str = "28b3316995c77e5ba12b7e1ff967d5fccf9c06ec7ea9515d8177636cabbeeb9c";
+const FRAME_SERIAL20: &str = "a41038177c9921f48dadde809e3b30d64845e3b76ecfe9c024d4444e06ccc693";
+const FRAME_SERIAL20_RX: &str = "c2ee816f1236790bd5cedd12c6921b9982059e8cc7fe701f02d30898749a336e";
+const FRAME_GROUP: &str = "5dbb062d395a6df8842046f4b7dddab5ff905dd9c5a0b8b7f09a633557019341";
+const FRAME_GROUP_RX: &str = "319d71422b9d53170b83ece188d9821a10e13a69d49dd2ab4b7186876831ede4";
+const FRAME_GROUP_FAULT: &str = "b969536ca788fa18489ecf21d147cc370e42ff0f671e9c3b76c711f844812e11";
+const FRAME_GROUP_DIRTY: &str = "f7a2d172e5d5d6aa95ad19bc241cbcb3cb2e4a67d1ea66a27c2a4b4259a28204";
+const FOLD: &str = "2ba56003b6d5ed123ae5699eef2aef7183def43a282d155a4800afce81182134";
+const FOLD_RX: &str = "b4cec46af721fc2322360512df508bbbcc0896d3d9561d3c992f121f0bf3bab0";
+const FOLD_FAULT: &str = "de76ddc41aa01aa62c6f55b26ecebe0ffad6236fb763aab836e8fcf0e28e0c24";
+const FOLD_DIRTY: &str = "f7c288638de162ede8ec8ae19faaa39a5fcdc220a4bbeaff4925fe3f9833047e";
 const JOINED_IMAGE: &str = "df5f1ddd0b80cbeac84fe17e11b51c7f7294cdb09580cd27728849432dd8b762";
 const JOINED_RX: &str = "721f5d1fae412d700bb3f28e1cd2e7d9722700f3eea985c74b567d00e76a4997";
 const PREFIX_IMAGE: &str = "cafdd6f1c4d4329a06020e5cc392833686c5dc00f8f1dc1ff14fe9baf9a912ab";
@@ -1052,6 +1115,16 @@ const PAIR_RX: &str = "268aecca22200bd4890e2a5155387b34c031276a80d408fe50441f38e
 const PAIR_FAULT: &str = "1395992d62f63427d7d5166db738b6722041b802e4d441c248d6f02a9f077242";
 const PAIR_DIRTY: &str = "14617f18e9f2ea7d7219e5355a721dd36cbf7ee0e43e7a8327dfef7f08bfcb76";
 const PRIVATE_CODE_IMAGES: &[&str] = &[
+    FIVE_CONTROL,
+    FOLD,
+    FOLD_RX,
+    FOLD_FAULT,
+    FOLD_DIRTY,
+    FRAME_CONTROL,
+    FRAME_GROUP,
+    FRAME_GROUP_RX,
+    FRAME_GROUP_FAULT,
+    FRAME_GROUP_DIRTY,
     PAIR_TRIAL,
     PAIR_SCALAR,
     PAIR_RX,
@@ -1096,6 +1169,8 @@ const PRIVATE_CODE_IMAGES: &[&str] = &[
 // Known private schedules. Even a rewritten stock binding line must
 // not admit these images into a normal series. Offline pilot replay
 // checks the exact alternative schedule and image independently.
+const GROUP37_IMAGE: &str = "49c1ece5bbd94e9b5fe96a14136472980166e44f571807064eb12b883e634649";
+const GROUP37_RX: &str = "56ba221a2ab685045307378819376c870b41954c0190462158ebdc110e86ef8e";
 const SERIAL37_IMAGE: &str = "ae417ff6ef9c6a817b271d42256e94a2730b14771092351e9146382989009e3d";
 const SERIAL37_RX: &str = "efc6dd2c8226f6e29bb59cff45272fc37aea271ef5e6930d195b311a21ae66f3";
 const ASYMMETRIC_IMAGE: &str = "4c083c9b858df8336d110998d0049f2ed7c0e4d75ecbb31e6746a16a748a5979";
@@ -1127,7 +1202,34 @@ const SHORT_CONTROL_IMAGE: &str =
     "8cd9bce7253537794ac830334c592abc17f1e8b58940ddb9876dc11fada0aff5";
 
 // Pin auxiliary builds too, even when a qualification transcript is relabelled.
+const REG_IMAGE: &str = "01ab9ec6ed5890b8d8074feec7a82f7fde5cc3dcd60fa78778ca120580d2346b";
+const REG_REFUSED: &str = "bee532b820c836714ed17c6eb463c8419f7503a646f47bcd6daf704f1ae46fd0";
+const REG_RX: &str = "4fe79dbfc66bcca092d321727da4d19bd6f1daca3eecd367b1642f177fe7a28a";
+const REG_INITIAL: &str = "9a71dffd53c6c54e4ececd45b137098446ad1faea868c514a0fadd8f8ed81d24";
+const REG_FAULT: &str = "e282f618ec14a3e5e1f1fe5599d6e3ff64850d063135ff208f3d939fdbf80497";
 const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
+    ("batch-register", "rx", REG_RX),
+    ("midfifo", "rx", MIDFIFO_RX),
+    ("midcarry", "rx", MIDCARRY_RX),
+    ("midcarry/shared", "rx", SHARED_CARRY_RX),
+    ("rq20", "rx", RQ20_RX),
+    ("serial32", "rx", SERIAL32_RX),
+    ("serial17", "rx", SERIAL17_RX),
+    ("fifo3", "rx", FIFO3_RX),
+    ("fifohalf", "rx", FIFOHALF_RX),
+    ("fifo28", "rx", FIFO28_RX),
+    ("fifo25", "rx", FIFO25_RX),
+    ("fifo32", "rx", FIFO32_RX),
+    ("all25", "rx", ALL25_RX),
+    ("frame-mid", "rx", FRAME_MID_RX),
+    ("frame-five", "rx", FIVE_RX),
+    ("trio", "rx", TRIO_RX),
+    ("fifo16", "rx", FIFO16_RX),
+    ("serial-half", "rx", HALF_RX),
+    ("frame-period", "rx", FRAME_SERIAL20_RX),
+    ("frame-phases", "joint-1", JOINT_PHASES),
+    ("frame-phases", "frame-1", FRAME_PHASES),
+    ("group37", "rx", GROUP37_RX),
     ("serial37", "rx", SERIAL37_RX),
     ("asymmetric", "rx", ASYMMETRIC_RX),
     ("asymmetric", "spans-1", ASYMMETRIC_SPANS),
@@ -1151,6 +1253,29 @@ const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
 // profile too. Each tuple points to a real capture exercised below.
 #[rustfmt::skip]
 const PRIVATE_SCHEDULES: &[(&str, &str, &str)] = &[
+    ("midfifo", "midfifo", MIDFIFO_IMAGE),
+    ("midcarry", "midcarry", MIDCARRY_IMAGE),
+    ("midcarry/shared", "midcarry", SHARED_CARRY_IMAGE),
+    ("rq20", "rq20", RQ20_IMAGE),
+    ("serial32", "serial32", SERIAL32_IMAGE),
+    ("serial17", "serial17", SERIAL17_IMAGE),
+    ("fifo3", "fifo3", FIFO3_IMAGE),
+    ("fifohalf", "fifohalf", FIFOHALF_IMAGE),
+    ("fifo28", "fifo28", FIFO28_IMAGE),
+    ("fifo25", "fifo25", FIFO25_IMAGE),
+    ("fifo32", "fifo32", FIFO32_IMAGE),
+    ("all25", "all25", ALL25_IMAGE),
+    ("frame-mid", "mid", FRAME_MID_IMAGE),
+    ("frame-five", "five", FIVE_IMAGE),
+    ("trio", "five", TRIO_CONTROL),
+    ("trio", "trio", TRIO_IMAGE),
+    ("fifo16", "fifo16", FIFO16_IMAGE),
+    ("serial-half", "half", HALF_IMAGE),
+    ("requester-half", "rqhalf", REQUESTER_HALF_IMAGE),
+    ("batch-register", "regbatch", REG_IMAGE),
+    ("frame-period", "deepgroup", FRAME_DEEP),
+    ("frame-period", "serial20", FRAME_SERIAL20),
+    ("group37", "group37", GROUP37_IMAGE),
     ("serial37", "serial37", SERIAL37_IMAGE),
     ("offset", "offset", OFFSET_IMAGE),
     ("long-serial", "longserial", LONG_SERIAL_IMAGE),
@@ -1199,9 +1324,14 @@ fn read_capture(
         "private code image excluded, log_sha256={hash}"
     );
     ensure!(
-        !PRIVATE_SCHEDULES
-            .iter()
-            .any(|&(_, _, digest)| log.contains(digest))
+        !log.contains(SEVEN_ABORTED)
+            && !log.contains(REG_REFUSED)
+            && !log.contains(REG_INITIAL)
+            && !log.contains(REG_FAULT)
+            && !log.contains("lab compact batch parity")
+            && !PRIVATE_SCHEDULES
+                .iter()
+                .any(|&(_, _, digest)| log.contains(digest))
             && !PRIVATE_AUXILIARY
                 .iter()
                 .any(|&(_, _, digest)| log.contains(digest)),
@@ -1630,6 +1760,36 @@ mod early;
 mod register_fields;
 
 #[cfg(test)]
+pub(super) fn period_dir(suite: &str) -> PathBuf {
+    let day = if matches!(
+        suite,
+        "rq20" | "fifo25" | "fifo32" | "fifohalf" | "fifo3" | "fifo28"
+    ) {
+        "jan02"
+    } else if matches!(
+        suite,
+        "frame-period"
+            | "frame-mid"
+            | "all25"
+            | "serial17"
+            | "serial32"
+            | "midfifo"
+            | "midcarry"
+            | "midcarry/shared"
+            | "frame-five"
+            | "trio"
+            | "fifo16"
+            | "serial-half"
+            | "requester-half"
+            | "batch-register"
+    ) {
+        "jan01"
+    } else {
+        "dec31"
+    };
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../docs/qualification/{day}/trace-{suite}"))
+}
+#[cfg(test)]
 mod tests {
     #[test]
     fn stock_schedule_does_not_authorize_private_code() -> Result<()> {
@@ -1637,6 +1797,8 @@ mod tests {
         let tmp = private_dir().tempdir()?;
         let mut identities = BTreeSet::new();
         for (dir, roles) in [
+            ("jan01/trace-fold", &["fold-1", "rx", "fault", "dirty"][..]),
+            ("jan01/trace-frame-five", &["framegroup-1"]),
             ("dec30/trace-repeat-status", &["trial-1", "rx", "fault"][..]),
             ("dec31/trace-status-chain", &["trial-1", "rx", "fault"]),
             (
@@ -1655,6 +1817,10 @@ mod tests {
             ("dec28/trace-twin", &["twin-1", "rx"]),
             ("dec28/trace-both-ends", &["ends-1", "rx"]),
             ("dec31/trace-group", &["group-1", "rx"]),
+            (
+                "dec31/trace-frame-group",
+                &["frame-1", "framegroup-1", "rx", "fault", "dirty"],
+            ),
             ("dec31/trace-joined", &["joined-1", "rx"]),
             ("dec31/trace-prefix", &["prefix-1", "rx"]),
             ("dec31/trace-inline", &["inline-1", "rx"]),
@@ -1694,12 +1860,11 @@ mod tests {
         use crate::cmd_test::{
             live_trace_schedule, verify_trace_refills, TRACE_BOUND, TRACE_REFILLS,
         };
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
         let tmp = private_dir().tempdir()?;
         fs::write(tmp.path().join("1.rc"), "0\n")?;
         let mut images = BTreeSet::new();
         for &(dir, profile, digest) in PRIVATE_SCHEDULES {
-            let archive = root.join(format!("trace-{dir}/paired"));
+            let archive = period_dir(dir).join("paired");
             let raw = calls::read_boot_log(&archive, &format!("{profile}-1"), 0)?;
             ensure!(images.insert(digest));
             ensure!(
@@ -1757,7 +1922,7 @@ mod tests {
         ensure!(launch.priorities_verified && launch.refills_verified);
         let stock_image = launch.images.context("stock image")?;
         for &(suite, name, private) in PRIVATE_AUXILIARY {
-            let raw = calls::read_boot_log(&base.join(format!("trace-{suite}/paired")), name, 0)?;
+            let raw = calls::read_boot_log(&period_dir(suite).join("paired"), name, 0)?;
             ensure!(
                 trace_image::parse(&raw)
                     .context("auxiliary image")?
@@ -2784,6 +2949,49 @@ mod tests {
             assert_eq!(row["combined"]["within_cost_target"], true);
             assert_eq!(row["batch"]["within_cost_target"], true);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn seven_ms_deadline_is_not_a_completed_boot() -> Result<()> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/jan01/trace-serial-seven");
+        let raw = calls::read_boot_log(&dir, "seven-1", 2)?;
+        ensure!(
+            trace_image::parse(&raw)
+                .context("missing pilot image")?
+                .image_digest()
+                == SEVEN_ABORTED
+        );
+        let (_, _, Some(cutoff)) = drain_failure(&raw).context("missing expiry")? else {
+            anyhow::bail!("missing counters")
+        };
+        ensure!(cutoff["generation"] == 30 && cutoff["finished"] == 63_229_329);
+        let report = drain_diagnostic(
+            failure_serial(&raw, DRAIN_FAILURE).context("missing serial")?,
+            DRAIN_FAILURE,
+        )
+        .context("missing diagnostic")?;
+        ensure!(
+            report["generation"] == 30
+                && report["first_expired_boundary"] == "before_signal"
+                && report["finished"] == 63_229_329
+                && report["overrun"] == 729_329
+                && report["control_kind"] == "plain_batch"
+        );
+        ensure!(
+            drain_failure(&raw.replace("peer-cutoff 30 22472474", "peer-cutoff 30 22472473"))
+                .is_none()
+        );
+        let tmp = private_dir().tempdir()?;
+        fs::write(tmp.path().join("1.log"), &raw)?;
+        for rc in ["2\n", "0\n"] {
+            fs::write(tmp.path().join("1.rc"), rc)?;
+            let error =
+                read_boot(tmp.path(), 1, &mut BTreeSet::new(), Profile::Paired).unwrap_err();
+            ensure!(error.to_string().contains("private period image"));
+        }
+        println!("SEVEN_EXPIRY {report}");
         Ok(())
     }
 

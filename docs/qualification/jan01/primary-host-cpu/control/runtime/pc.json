@@ -1,0 +1,20 @@
+{
+  "arm_manager": "84278c2d-13c4-453d-a186-555fdea0fb8c",
+  "arm_pid": 1130542,
+  "duplicate_refused": true,
+  "launch_to_reply_us": 5428935,
+  "pc_pid": 1142557,
+  "placement": {
+    "job": "pc99-survivor",
+    "manager": "0646b5d4-5341-458c-84a4-696aaa78e9c1",
+    "members": 2,
+    "receipt": {
+      "calls": 32,
+      "challenge": 4535148288,
+      "request": "22bb80d8d11c877f61383372fd894ef5",
+      "retired": true
+    }
+  },
+  "reply_discarded": false,
+  "revoked": true
+}

@@ -1,0 +1,9 @@
+#468. Let the operator inventory removable USB capacities before
+rebuilding either archive. No write or authorization from inventory.
+Display checked device serial, bytes and Linux disk sequence. Refuse
+a stale menu selection before confirmation even if path, serial and
+capacity match. Hot-replace the proposed drive in a real QEMU boot,
+check both backing files remain zero and retry from a fresh selection.
+Require normal two-board writes and independent hashes, regression
+of offline keyboard-only USB and SSH paths, and host tests. Preserve
+original authorization and physical test limits.

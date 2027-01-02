@@ -30,6 +30,37 @@ pub enum Action {
     Cancel,
     Retire,
     Inspect,
+    InspectRetired,
+    InspectStarts,
+}
+
+enum Release {
+    Cancelled,
+    Retired,
+}
+
+// The operator has already established exclusion. Publish that assertion
+// only for its exact active allocation and expected fence history.
+fn fence_transaction(job: &str, id: &str, previous: Option<&str>) -> String {
+    let record = format!("cm5/pool/job/{job}");
+    let fence = format!("cm5/pool/fence/{job}");
+    let prior = match previous {
+        Some(old) => format!(r#"value("{fence}") = "{old}""#),
+        None => format!(r#"version("{fence}") = "0""#),
+    };
+    format!(
+        "value(\"{record}\") = \"active-{id}\"\n{prior}\n\nput {fence} {id}\n\nget {record}\n\n"
+    )
+}
+
+// A matching fence alone can outlive the active allocation. Compare both
+// keys in the same snapshot and return the fence only on exact agreement.
+fn inspect_fence(job: &str, id: &str) -> String {
+    let record = format!("cm5/pool/job/{job}");
+    let fence = format!("cm5/pool/fence/{job}");
+    format!(
+        "value(\"{record}\") = \"active-{id}\"\nvalue(\"{fence}\") = \"{id}\"\n\nget {fence}\n\nget {record}\n\n"
+    )
 }
 
 impl Reservation {
@@ -71,11 +102,61 @@ impl Reservation {
         self.build(action, None)
     }
 
+    pub fn record_fence(&self) -> Result<String> {
+        Ok(fence_transaction(&self.job, &self.id()?, None))
+    }
+
+    /// Cancellation is confined to an unstarted original reservation.
+    pub fn inspect_fence(&self) -> Result<String> {
+        Ok(inspect_fence(&self.job, &self.id()?))
+    }
+
+    pub fn inspect_cancelled(&self) -> Result<String> {
+        self.inspect_release(&self.id()?, Release::Cancelled)
+    }
+
+    fn inspect_release(&self, id: &str, release: Release) -> Result<String> {
+        let record = format!("cm5/pool/job/{}", self.job);
+        let fence = format!("cm5/pool/fence/{}", self.job);
+        // Only key names matter once the holds and grants have been removed.
+        let (holds, grants) = self.bindings(id, "new", &self.crl);
+        let mut conditions = Vec::new();
+        match release {
+            Release::Cancelled => {
+                for (scope, _) in &grants {
+                    conditions.push(format!("version(\"{scope}/start/{}\") = \"0\"", self.epoch));
+                }
+                conditions.push(format!("value(\"{record}\") = \"cancelled-{id}\""));
+                conditions.push(format!("version(\"{fence}\") = \"0\""));
+            }
+            Release::Retired => {
+                conditions.push(format!("value(\"{record}\") = \"retired-{id}\""));
+                conditions.push(format!("value(\"{fence}\") = \"{id}\""));
+            }
+        }
+        // Reuse makes this snapshot inconclusive, even with a matching tombstone.
+        let keys = holds.into_iter().map(|(key, _)| key).chain(
+            grants
+                .into_iter()
+                .map(|(scope, _)| format!("{scope}/grant")),
+        );
+        for key in keys {
+            conditions.push(format!("version(\"{key}\") = \"0\""));
+        }
+        Ok(format!(
+            "{}\n\nget {record}\n\nget {record}\n\n",
+            conditions.join("\n")
+        ))
+    }
+
     fn build(&self, action: Action, handoff: Option<&Handoff>) -> Result<String> {
         let id = match handoff {
             Some(h) => h.id()?,
             None => self.id()?,
         };
+        if action == Action::InspectRetired {
+            return self.inspect_release(&id, Release::Retired);
+        }
         let (mode, local) = match handoff {
             Some(h) => ("resume", &h.source.crl),
             None => ("new", &self.crl),
@@ -89,7 +170,10 @@ impl Reservation {
         let mut writes = Vec::new();
         let (holds, grants) = self.bindings(&id, mode, local);
         let mut held = holds;
-        if matches!(action, Action::Reserve | Action::Inspect) {
+        if matches!(
+            action,
+            Action::Reserve | Action::Inspect | Action::InspectStarts
+        ) {
             for slot in &self.slots {
                 conditions.push(format!(
                     "value(\"cm5/pool/inventory/{}\") = \"{}\"",
@@ -97,15 +181,19 @@ impl Reservation {
                 ));
             }
         }
+        let mut reads = Vec::new();
         for (scope, value) in grants {
-            if action != Action::Retire {
+            if action == Action::InspectStarts {
+                conditions.push(format!("version(\"{scope}/start/{epoch}\") < \"2\""));
+                reads.push(format!("get {scope}/start/{epoch} --keys-only"));
+            } else if action != Action::Retire {
                 conditions.push(format!("version(\"{scope}/start/{epoch}\") = \"0\""));
             }
             held.push((format!("{scope}/grant"), value));
         }
         // Read both branches. Only SUCCESS identifies this exact pre-start
         // allocation. A matching job value by itself is insufficient.
-        if action == Action::Inspect {
+        if matches!(action, Action::Inspect | Action::InspectStarts) {
             conditions.push(format!("value(\"{record}\") = \"active-{id}\""));
             conditions.push(format!("value(\"cm5/pool/quota/{tenant}\") = \"six-v4\""));
             if let Some(h) = handoff {
@@ -125,9 +213,11 @@ impl Reservation {
             for (key, value) in held {
                 conditions.push(format!("value(\"{key}\") = \"{value}\""));
             }
+            reads.push(format!("get {record}"));
             return Ok(format!(
-                "{}\n\nget {record}\n\nget {record}\n\n",
-                conditions.join("\n")
+                "{}\n\n{}\n\nget {record}\n\n",
+                conditions.join("\n"),
+                reads.join("\n")
             ));
         }
         if action == Action::Reserve {
@@ -208,6 +298,8 @@ mod tests {
                 Action::Cancel,
                 Action::Retire,
                 Action::Inspect,
+                Action::InspectRetired,
+                Action::InspectStarts,
             ] {
                 ensure!(s.transaction(op).is_err());
             }
@@ -243,6 +335,12 @@ impl Reservation {
     }
 }
 
+fn coordinator_default() -> bool {
+    true
+}
+fn coordinator_present(started: &bool) -> bool {
+    *started
+}
 fn all_workers() -> u8 {
     0x3f
 }
@@ -255,6 +353,11 @@ fn full_start(mask: &u8) -> bool {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Step {
+    #[serde(
+        default = "coordinator_default",
+        skip_serializing_if = "coordinator_present"
+    )]
+    pub started_coordinator: bool,
     #[serde(default = "all_workers", skip_serializing_if = "full_start")]
     pub started_workers: u8,
     pub epoch: String,
@@ -274,6 +377,23 @@ pub struct Handoff {
 }
 
 impl Handoff {
+    /// Prepare a new request only. A fresh fence and comparison of all
+    /// starts in resume() remain mandatory even when nothing was launched.
+    pub fn retry_unstarted(&self, epoch: String) -> Result<Self> {
+        self.id()?;
+        let mut next = self.clone();
+        next.previous.push(Step {
+            started_coordinator: false,
+            started_workers: 0,
+            epoch: self.epoch.clone(),
+            checkpoint: self.checkpoint.clone(),
+            crl: self.crl.clone(),
+        });
+        next.epoch = epoch;
+        next.id()?;
+        Ok(next)
+    }
+
     fn at(&self, epoch: &str, crl: &str) -> Reservation {
         Reservation {
             epoch: epoch.into(),
@@ -294,9 +414,13 @@ impl Handoff {
         ensure!(epochs.len() == 2, "reused epoch");
         let mut id = self.source.id()?;
         let mut old = self.source.clone();
-        let mut mask = all_workers();
+        let mut mask = Some(all_workers());
         for (index, step) in self.previous.iter().enumerate() {
             ensure!(step.started_workers <= all_workers(), "invalid worker mask");
+            ensure!(
+                step.started_coordinator || step.started_workers == 0,
+                "worker starts require coordinator start"
+            );
             if !full_start(&step.started_workers) {
                 let successor = self
                     .previous
@@ -310,7 +434,7 @@ impl Handoff {
             ensure!(epochs.insert(&step.epoch), "reused epoch");
             old = self.at(&step.epoch, &step.crl);
             id = Self::link(id, &old, &step.checkpoint, mask)?;
-            mask = step.started_workers;
+            mask = step.started_coordinator.then_some(step.started_workers);
         }
         Ok((id, old))
     }
@@ -320,13 +444,13 @@ impl Handoff {
             self.predecessor()?.0,
             &self.next(),
             &self.checkpoint,
-            self.previous
-                .last()
-                .map_or_else(all_workers, |step| step.started_workers),
+            self.previous.last().map_or(Some(all_workers()), |step| {
+                step.started_coordinator.then_some(step.started_workers)
+            }),
         )
     }
 
-    fn link(id: String, next: &Reservation, checkpoint: &str, mask: u8) -> Result<String> {
+    fn link(id: String, next: &Reservation, checkpoint: &str, mask: Option<u8>) -> Result<String> {
         ensure!(
             checkpoint.len() == 64
                 && checkpoint
@@ -336,12 +460,16 @@ impl Handoff {
         );
         // Observed starts belong to the transition out of an allocation.
         // They cannot change the ID that was issued before its workers ran.
-        let hash = if full_start(&mask) {
-            Sha256::new().chain_update(b"agentos-cm5-v4-six-resume-v1\0")
-        } else {
-            Sha256::new()
+        // None distinguishes an unstarted coordinator from one that has
+        // consumed its grant but has no workers. Preserve existing domains.
+        let hash = match mask {
+            None => Sha256::new().chain_update(b"agentos-cm5-v4-unstarted-resume-v1\0"),
+            Some(m) if full_start(&m) => {
+                Sha256::new().chain_update(b"agentos-cm5-v4-six-resume-v1\0")
+            }
+            Some(m) => Sha256::new()
                 .chain_update(b"agentos-cm5-v4-partial-resume-v1\0")
-                .chain_update([mask])
+                .chain_update([m]),
         };
         let hash = hash
             .chain_update(id)
@@ -376,7 +504,11 @@ impl Handoff {
         conditions.push(format!("version(\"{scope}/start/{initial}\") = \"1\""));
         for step in &self.previous {
             // bindings() lists the coordinator first, then worker slots 0..5.
-            let present = participant == 0 || step.started_workers & (1 << (participant - 1)) != 0;
+            let present = if participant == 0 {
+                step.started_coordinator
+            } else {
+                step.started_workers & (1 << (participant - 1)) != 0
+            };
             conditions.push(format!(
                 "version(\"{scope}/start/{}\") = \"{}\"",
                 step.epoch,
@@ -384,13 +516,83 @@ impl Handoff {
             ));
         }
     }
+    pub fn record_fence(&self) -> Result<String> {
+        Ok(fence_transaction(
+            &self.source.job,
+            &self.id()?,
+            Some(&self.predecessor()?.0),
+        ))
+    }
+    pub fn inspect_fence(&self) -> Result<String> {
+        Ok(inspect_fence(&self.source.job, &self.id()?))
+    }
     pub fn inspect(&self) -> Result<String> {
         self.next().build(Action::Inspect, Some(self))
+    }
+    pub fn inspect_starts(&self) -> Result<String> {
+        self.next().build(Action::InspectStarts, Some(self))
+    }
+    pub fn inspect_retired(&self) -> Result<String> {
+        self.next().build(Action::InspectRetired, Some(self))
     }
     pub fn resume(&self) -> Result<String> {
         self.next().build(Action::Reserve, Some(self))
     }
     pub fn retire(&self) -> Result<String> {
         self.next().build(Action::Retire, Some(self))
+    }
+}
+/// Consumption of one-use grants in a single active quorum snapshot.
+/// A key does not prove a live process, a completed tile or a fence.
+#[derive(Debug, Serialize)]
+pub struct StartSnapshot {
+    pub allocation: String,
+    pub epoch: String,
+    pub started_coordinator: bool,
+    pub started_workers: u8,
+}
+
+impl Reservation {
+    pub fn check_starts(&self, reply: &[u8]) -> Result<StartSnapshot> {
+        self.decode_starts(self.id()?, reply)
+    }
+
+    fn decode_starts(&self, id: String, reply: &[u8]) -> Result<StartSnapshot> {
+        use anyhow::Context;
+        // etcdctl 3.5.16 emits one separator per range, including absent
+        // keys. Fetch keys only so values cannot forge response framing.
+        let mut rows = std::str::from_utf8(reply)?
+            .strip_prefix("SUCCESS\n")
+            .context("start snapshot not confirmed")?;
+        let mut mask = 0u8;
+        for (i, (scope, _)) in self
+            .bindings(&id, "new", &self.crl)
+            .1
+            .into_iter()
+            .enumerate()
+        {
+            rows = rows.strip_prefix('\n').context("missing range separator")?;
+            let key = format!("{scope}/start/{}\n\n", self.epoch);
+            if let Some(rest) = rows.strip_prefix(&key) {
+                mask |= 1 << i;
+                rows = rest;
+            }
+        }
+        ensure!(
+            rows == format!("\ncm5/pool/job/{}\nactive-{id}\n", self.job),
+            "mismatched start snapshot"
+        );
+        Ok(StartSnapshot {
+            allocation: id,
+            epoch: self.epoch.clone(),
+            started_coordinator: mask & 1 != 0,
+            started_workers: mask >> 1,
+        })
+    }
+}
+
+impl Handoff {
+    pub fn check_starts(&self, reply: &[u8]) -> Result<StartSnapshot> {
+        self.next().decode_starts(self.id()?, reply)
     }
 }

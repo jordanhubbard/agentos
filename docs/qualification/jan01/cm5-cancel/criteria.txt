@@ -1,0 +1,6 @@
+Keep all existing transaction and reply bytes. Confirm only original,
+unstarted cancellation by exact job, cancelled ID, absent fence, seven
+zero starts, seven free holds and seven absent grants in one read-only
+transaction. Ignore the cancel response. Reject active, wrong identity,
+start, fence, reuse and malformed replies. Compare quiescent state before
+and after. Require CLI regression, host and mixed confirm-lists.

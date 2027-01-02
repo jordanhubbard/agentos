@@ -1,0 +1,10 @@
+#468 lab only. Preserve receive-only agentos-uart and two-port regression.
+Require both endpoints pinned to the selected local management process.
+One raw 115200 PTY to a real Arm release target booted via U-Boot/FAT.
+Negative cases: wrong PID and corrupt media must never enter control mode.
+Observe prelude over pinned SSH, no binary console contamination. Require
+existing aos-node spelling, sequence, lifecycle, progress and retirement
+checks over SSH. No debug marker on release; use the next status reply's
+exact retirement and counters, without claiming the fault cause. Remove
+authorized key and verify denial. Target disconnect must terminate bridge.
+Keep hardware, electrical, line error and post-reset safety unqualified.

@@ -1,0 +1,8 @@
+#468. On menu choices 4 and 5 require a verified installed PC and Pi pair
+before publishing the private setup result. Reuse the actual SSH-written
+disks, retaining open descriptors through the monitored PC boot, independent
+Arm virt console and target checks. Preserve authorization, profile, disk
+identity, hash, revocation and no-COM evidence. Require diagnostic and
+control fresh builds, reject crossed profiles and mismatched reader without
+success publication. Keep standalone monitored and keyboard paths. No
+physical writes, no Pi execution, no installed root SSH claim.

@@ -1,0 +1,87 @@
+{
+  "error": "short Arm progress",
+  "fence": {
+    "counts": [
+      0,
+      0,
+      40,
+      2892,
+      3360,
+      3360
+    ],
+    "exits": [
+      {
+        "pid": 1814514,
+        "signal": 9
+      },
+      {
+        "pid": 1831638,
+        "signal": 9
+      },
+      {
+        "pid": 1806302,
+        "signal": 9
+      },
+      {
+        "pid": 1817263,
+        "signal": 9
+      }
+    ],
+    "pause_us": null,
+    "pc": {
+      "job": "pc99-reconcile",
+      "manager": "28d02a75-b699-40ef-91ad-95bc278c4e9d",
+      "members": 2,
+      "receipt": {
+        "calls": 32,
+        "challenge": 4535673272,
+        "request": "ebef688d7403d757eb33cbef98e28c2f",
+        "retired": true
+      }
+    },
+    "peers": {
+      "arm": "26fc10f4-502d-4abf-b23d-9ae8f803d186",
+      "arm_pid": 1814514,
+      "pc": "28d02a75-b699-40ef-91ad-95bc278c4e9d",
+      "pc_pid": 1831638
+    },
+    "refusal": {
+      "boot": "26fc10f4-502d-4abf-b23d-9ae8f803d186",
+      "diagnostic": "aos-node: previous exchange uncertain, fence target before recovery (short before=40 after=2892) interval_ns=500148052\nError: placement unconfirmed, fence and reconcile before reuse\n\nCaused by:\n    management SSH failed\n",
+      "request": "f52fdbeeedb815c7a0ac3260e039a4ac",
+      "status": 1,
+      "stdout_bytes": 0
+    },
+    "submission": {
+      "after": {
+        "cpu_ns": 2861073638,
+        "slices": 34206,
+        "thread": "CPU 0/TCG",
+        "tid": 1814516,
+        "wait_ns": 134331684
+      },
+      "arm_pid": 1814514,
+      "before": {
+        "cpu_ns": 2585852632,
+        "slices": 31622,
+        "thread": "CPU 0/TCG",
+        "tid": 1814516,
+        "wait_ns": 124837499
+      },
+      "boot": "26fc10f4-502d-4abf-b23d-9ae8f803d186",
+      "diagnostic": "Arm submission MGMT_MANAGER=26fc10f4-502d-4abf-b23d-9ae8f803d186 MGMT_REQUEST=f52fdbeeedb815c7a0ac3260e039a4ac\naos-node: invalid progress evidence, fence target (short before=40 after=2892) interval_ns=500148052\nError: placement unconfirmed, fence and reconcile before reuse\n\nCaused by:\n    management SSH failed\n",
+      "elapsed_ns": 1270401699,
+      "status": 1,
+      "stdout_bytes": 0
+    },
+    "wire_sha256": "eaa2db6089c1002dff44a7e5a04fd6b1cfa6772737dcb8393f807b39f5653de9"
+  },
+  "generation": 2,
+  "injected": false,
+  "passed": false,
+  "physical": false,
+  "pi_executed": false,
+  "records": 8,
+  "recovery_of": 1,
+  "same_inodes_checked": true
+}

@@ -1,0 +1,18 @@
+{
+  "elapsed_ms": 579,
+  "error": null,
+  "evidence": {
+    "diagnostic_only": true,
+    "installer_arch": "x86_64",
+    "kit": "/var/tmp/release010.STNIHMGO/main/_build/evidence/installer-local-kit-fPBD5g/local-kit",
+    "manifest_sha256": "d028405afef2ec2723e1be216141a3ab75e7c91d11aa1627ebaefc49e502721e",
+    "physical": false,
+    "transfer": {
+      "directory": "/var/tmp/release010.STNIHMGO/main/_build/evidence/installer-local-kit-fPBD5g/transfer",
+      "manifest_sha256": "8f6baec04a09ff98f918f89a4b05ddcd74eae48763d2126931af97d0828e9a08"
+    }
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "installer-local-kit"
+}

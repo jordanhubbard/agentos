@@ -1,0 +1,7 @@
+{
+  "after": "10.0.2.1 39372 10.0.2.15 22\n0\n5bc2bc3d-3b6a-4400-ad79-5590a8186532\n1\n2\n",
+  "before": "10.0.2.1 49876 10.0.2.15 22\n0\n5bc2bc3d-3b6a-4400-ad79-5590a8186532\n1\n1\n",
+  "boot": "5bc2bc3d-3b6a-4400-ad79-5590a8186532",
+  "carrier_losses": 1,
+  "offline": "ssh: connect to host 10.0.2.15 port 22: Connection timed out\r\n"
+}

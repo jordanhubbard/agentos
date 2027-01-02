@@ -1,0 +1,15 @@
+{
+  "base_sha256": "a3d56a523152fbb492860ab1e06095ad3104dce6c8d8de85e3e085c1e56e7189",
+  "diagnostic_only": true,
+  "host_pub_sha256": "514e457d5b879f9c2fb1ef7857f371a00826d48afd76977a9ec03b637a741605",
+  "installed_ssh": false,
+  "installer": "/var/tmp/aos-sshmenu.lmC1ScTF/final/ssh-setup.raw",
+  "passed": true,
+  "pc99_sha256": "8cd65e7b41accb823a59336a100dece00161e694ec3a3d7aab536941126a59c4",
+  "physical": false,
+  "pi5b_sha256": "de28968ffd5ac0126750acdcb785d4404adb507ce32971b3c3d31665dde18c2f",
+  "provision": "/var/tmp/release010.STNIHMGO/main/_build/evidence/provision-PdT0X8/result.json",
+  "schema": 1,
+  "setup_bytes": 201327104,
+  "sha256": "955d5e15b5dba537b4d0b78c50da38c29c9a4f67836d58c9b3ec5a026c151a18"
+}

@@ -1437,6 +1437,7 @@ $(GUEST_CONFIG_STAMP): FORCE
 	printf 'SEL4_PROFILE=%s\nCFLAGS=%s\nCFLAGS_ROOT_TASK=%s\n' \
 		'$(SEL4_PROFILE)' '$(CFLAGS)' '$(CFLAGS_ROOT_TASK)' >> "$$tmp"; \
 	printf 'VNET_CONFIG=%s\n' '$(abspath $(VNET_CONFIG))' >> "$$tmp"; \
+	printf 'PC99_PRESSURE=%s\n' '$(PC99_PRESSURE)' >> "$$tmp"; \
 	if test -f "$@" && cmp -s "$$tmp" "$@"; then rm -f "$$tmp"; else mv "$$tmp" "$@"; fi
 
 $(BUILD_DIR)/rt_main.o: $(GUEST_CONFIG_STAMP) src/pc99_marker.h
@@ -2288,7 +2289,19 @@ ifeq ($(PC99_SURVIVE),1)
 	printf '\n[[pd]]\nname = "pc99_survivor"\npriority = 149\n' >> $@.tmp
 endif
 	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
-$(BUILD_DIR)/pc99_ipc.o: $(REPO_ROOT_MK)/tests/platform/pc99_ipc.c $(GUEST_CONFIG_STAMP) include/contracts/pc99_ipc.h
+PC99_CLIENT_SRC := $(REPO_ROOT_MK)/tests/platform/pc99_ipc.c
+ifeq ($(PC99_PRESSURE),1)
+ifneq ($(PC99_ADMIT)/$(PC99_RECYCLE)/$(PC99_ADMIT_SKIP),1/0/0)
+$(error PC99_PRESSURE requires the ordinary PC99 admission build)
+endif
+# Default media pin the original source through DWARF. Generate a separate
+# client for host KVM without editing the pinned file or the root verifier.
+$(BUILD_DIR)/pc99_pressure.c: $(PC99_CLIENT_SRC) Makefile
+	@set -eu; test "$$(grep -Fc 'i < 5000000u;' $<)" = 1; \
+	sed 's/i < 5000000u;/i < 15000000u;/' $< >$@.tmp; mv $@.tmp $@
+PC99_CLIENT_SRC := $(BUILD_DIR)/pc99_pressure.c
+endif
+$(BUILD_DIR)/pc99_ipc.o: $(PC99_CLIENT_SRC) $(GUEST_CONFIG_STAMP) include/contracts/pc99_ipc.h
 	$(CC) -c $(CFLAGS) $(PC99_CLIENT_FLAGS) $< -o $@
 $(BUILD_DIR)/pc99_ipc.elf: $(BUILD_DIR)/pc99_ipc.o $(BUILD_DIR)/pd_entry.o $(BUILD_DIR)/sel4_crt.o $(BUILD_DIR)/rust_pd_memory.o
 	$(LD) $(LDFLAGS) $^ $(LIBS) -o $@

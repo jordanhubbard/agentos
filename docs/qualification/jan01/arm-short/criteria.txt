@@ -1,0 +1,15 @@
+#468. Preserve the exact 4096 minimum, 500 ms sample, six exchanges,
+guard, alarm and success ABI. Retain only a valid but short run in
+a separate private runtime file. Matching read-only inspection must
+still fail, with no stdout. No retry, guard reset or history success.
+Exercise the original manager and candidate against the same private
+Arm virt control workload. Pause only the target with QMP after its
+third complete reply to force a low second count. Require a genuine
+short result, stable retirement, matching reinspection after lost
+output, wrong-ID rejection, no additional transmissions, intact
+guard and empty claim. Preserve failures. Regress clean placement.
+
+The 440 ms injection allowed 4317 events in the journaled normal run,
+so the job correctly succeeded and the fault test failed. Preserve it.
+Use a 480 ms target pause for both final refusal scenarios. No change
+to normal 500 ms sampling, acceptance minimum or host/guest deadlines.

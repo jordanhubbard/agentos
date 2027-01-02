@@ -1,0 +1,22 @@
+#468 QEMU only. Install a fresh received pair, interrupt a verified boot.
+Challenge the successful boot publication with a dangling target.exit
+and a symlinked restart directory. Require refusal without consuming
+verified.json or modifying results, journal or media. After removing
+only injected artifacts, require finish and offline check, repeat the
+conflict on published history, and boot the same disks in a new process.
+Retain positive legacy fixtures without restart directories, positive
+fenced recovery and original failed observations. No new record format.
+
+Additional case before fault run. After the next successful boot,
+inject the existing fence trial. Expect a failed generation with real
+exit evidence, ordinary check refused, explicit recovery linked to that
+generation, original failure unchanged and final check accepted.
+
+First boot 2 stopped on Arm progress 661 to 3542. Preserve the
+incomplete pair. Repeat all steps in a separate lab on CPUs 8,10,12,14
+and retain both results. No threshold or reservation changes.
+
+Second lab failed initial Arm placement at 3063. Third independent
+installation uses both previous CPU sets together, same checks,
+including real fence recovery. Keep all three and stop the series
+even if the third lab also misses. No claims of reliable startup.

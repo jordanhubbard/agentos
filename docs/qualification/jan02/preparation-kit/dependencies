@@ -1,0 +1,20 @@
+LICENSE: OK
+START.md: OK
+INVENTORY.md: OK
+agentos-media: OK
+agentos-media-plan: OK
+agentos-readback: OK
+agentos-media
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [ld-linux-x86-64.so.2]
+GLIBC_2.34
+agentos-media-plan
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [ld-linux-x86-64.so.2]
+GLIBC_2.39
+agentos-readback
+ 0x0000000000000001 (NEEDED)             Shared library: [libcrypto.so.3]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+GLIBC_2.34

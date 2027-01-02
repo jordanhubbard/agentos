@@ -1,0 +1,8 @@
+Follow-up to first burst miss. Keep stock reservation 2000/10000,
+control wire, TCG guest and six exchanges. Compare Microkit SDK debug
+and release (kernel and user build together) under the same one-second
+settling delay. Release lacks kernel printing. Neither arm receives
+a readiness pass on elapsed time. Only actual protocol evidence counts.
+Same CPUs, same ABBA BAAB ordering, fresh managers. Require four release
+passes, improved minimum counter and no higher max submission time.
+Do not pool batches or infer disk readiness from direct load.

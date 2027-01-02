@@ -1,0 +1,8 @@
+make: Entering directory '/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/docs/qualification/jan02/daemonarchy-installer'
+g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+progress_model_test: ok
+activity_test: ok
+dashboard_test: ok
+fullscreen_test: ok
+dashboard_pty_test: ok
+make: Leaving directory '/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/docs/qualification/jan02/daemonarchy-installer'

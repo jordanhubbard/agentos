@@ -3,6 +3,7 @@
 
 #[cfg(target_os = "linux")]
 pub mod arm_efi;
+pub mod arm_progress;
 pub mod boot_manifest;
 mod build_paths;
 pub mod cm5_reservation;
@@ -30,6 +31,12 @@ pub mod cmd_test;
 pub mod cmd_test_api;
 pub mod guest_scenario;
 pub mod guest_session;
+#[cfg(target_os = "linux")]
+pub mod manager_fence;
+pub mod media_capacity;
+pub mod media_inventory;
+#[cfg(target_os = "linux")]
+pub mod media_transfer;
 mod persistent_media;
 pub mod rfb;
 

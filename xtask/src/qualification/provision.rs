@@ -5,6 +5,7 @@ use std::os::unix::fs::OpenOptionsExt;
 mod efi;
 pub(super) mod installed;
 pub(super) mod kit;
+mod transfer;
 
 const MIB: u64 = 1 << 20;
 const ESP: &str = "C12A7328-F81F-11D2-BA4B-00A0C93EC93B";
@@ -33,6 +34,31 @@ pub(super) const ADMISSION: PiPin = PiPin {
     payload: "1cfe15c839bd0d8676557b88561f7eff410e7e6ad4b99bdf58c8205e07b4f0d5",
     bytes: 2825196,
 };
+// Release MCS image with an administrative binary protocol on serial10.
+// Never select it implicitly through a diagnostic or virt profile.
+const PI_CONTROL: PiPin = PiPin {
+    disk: "7fd07cf4b6de33e593473a3c8e9700135f4fe9512bae2d46d7708c1a7b496aef",
+    fat: "24cb4d4232d8967d91469caa14d2f975932ff6b6a419f1d167d5f8f53ab6b6e1",
+    reader: "1a3084344bdba3c26b0e862ea0baf5b4f5b6042e9321e81665aac480706e6e69",
+    sd_loader: Some("e615c1b9a64d1cd72beb338c9731c96c3fc3e6fd6fa9be6f1528c39391613925"),
+    payload: "0c201e1dab3322e34754cfec1e405ce9b661f4ffa16cf24dd59ccd8d5c40408e",
+    bytes: 2727076,
+};
+
+fn check_pi_control(source: &str, mode: Option<&std::ffi::OsStr>) -> Result<()> {
+    let control = match mode.and_then(|s| s.to_str()) {
+        None if mode.is_none() => false,
+        Some("0") => false,
+        Some("1") => true,
+        _ => bail!("invalid Pi control selection"),
+    };
+    ensure!(
+        control == (source == PI_CONTROL.disk),
+        "Pi control profile mismatch"
+    );
+    Ok(())
+}
+
 const TURNOVER: PiPin = PiPin {
     disk: "f35575affcc9f8568a8f7965e1e869328f3c9c11d50fa4062b0682367dc82d82",
     fat: "90a0ce3c7deff206f4b927adbf7bc18043f544efae62efb82116e727604ee5a4",
@@ -45,6 +71,7 @@ const PI_PINS: &[PiPin] = &[
     PI,
     TURNOVER,
     ADMISSION,
+    PI_CONTROL,
     PiPin {
         disk: "62abe8532b85806e3981af25ab88fa93e020c1cfefa72d118a6038452d57de87",
         fat: "58654760914f4b1da00aebfe98b4eeec014f6df946d590e7a7bb04b7d67ad9bb",
@@ -86,14 +113,23 @@ const COMPACT_DESKTOP: PcPin = PcPin {
     fat: "f4c25dda445182522d56bb428b625b9ba01d49c35166ec8012bddaed0e20f0f9",
 };
 
+const LOCAL_KEYS: PcPin = PcPin {
+    profile: PcMedia::Survive,
+    disk: "bfc28b5468e6bd1f799b31b42d277ce6b1ea287c689ce2bfb8bcbce11ff7c0dc",
+    fat: "fd4ec0f9528c9bce0939736f5974788c8ae390b59ded5e4f2369ae13d7b644be",
+};
+
 fn provision_pins() -> impl Iterator<Item = &'static PcPin> {
-    PC_PINS.iter().chain([&RELEASE_DESKTOP, &COMPACT_DESKTOP])
+    PC_PINS
+        .iter()
+        .chain([&RELEASE_DESKTOP, &COMPACT_DESKTOP, &LOCAL_KEYS])
 }
 
 fn desktop_fat(digest: &str) -> bool {
     matches!(digest, DESKTOP_FAT | REFRESHED_DESKTOP)
         || digest == RELEASE_DESKTOP.fat
         || digest == COMPACT_DESKTOP.fat
+        || digest == LOCAL_KEYS.fat
 }
 const PC_PINS: &[PcPin] = &[
     PcPin {
@@ -262,9 +298,17 @@ fn arm_companion(profile: PcMedia, len: u64, digest: &str) -> bool {
     }
 }
 
-fn exercise_pc(run: &Run, disk: &Path, digest: &str) -> Result<()> {
+fn desktop_boots(digest: &str) -> [&'static str; 2] {
+    if digest == LOCAL_KEYS.fat {
+        ["desktop-refuse-usb", "desktop-grant-usb"]
+    } else {
+        ["desktop-port", "desktop-usb"]
+    }
+}
+
+fn exercise_pc(run: &Run, disk: &Path, digest: &str) -> Result<[&'static str; 2]> {
     let modes = match pc_profile(digest).context("unknown PC99 partition")? {
-        PcMedia::Survive if desktop_fat(digest) => ["desktop-port", "desktop-usb"],
+        PcMedia::Survive if desktop_fat(digest) => desktop_boots(digest),
         PcMedia::Survive => ["survive-port", "survive-usb"],
         PcMedia::Recycle => bail!("recycle is a standalone QEMU lab"),
         PcMedia::Revoke => ["revoke-port", "revoke-usb"],
@@ -274,13 +318,13 @@ fn exercise_pc(run: &Run, disk: &Path, digest: &str) -> Result<()> {
     for mode in modes {
         media::boot(run, disk, mode, None)?;
     }
-    Ok(())
+    Ok(modes)
 }
 
 pub(super) fn capacity(text: &str, minimum: u64) -> Result<u64> {
     let bytes: u64 = text.parse()?;
     ensure!(
-        (minimum..=128 * 1024 * MIB).contains(&bytes) && bytes.is_multiple_of(512),
+        crate::media_capacity::valid_capacity(bytes, minimum),
         "expected 512-byte aligned disk size from {minimum} bytes to 128 GiB"
     );
     Ok(bytes)
@@ -294,6 +338,51 @@ pub(super) fn snapshot(src: &Path, dest: &Path, len: u64, pin: &str) -> Result<(
         "source digest mismatch"
     );
     Ok(())
+}
+
+// Bridge the two standalone builds to the existing provision layout. Pin
+// both private copies before starting either potentially large disk build.
+pub(super) fn rebuilt_pair(
+    pc: &Path,
+    pi: &Path,
+    selected: WrittenProfile,
+) -> Result<tempfile::TempDir> {
+    let profile = WrittenPair::from(selected).pi;
+    let pair = private_dir().tempdir()?;
+    let dir = pair.path().join("diagnostics");
+    fs::create_dir(&dir)?;
+    for (name, source, mib, expected) in [
+        (
+            "pc99",
+            pc,
+            66,
+            if selected == WrittenProfile::LocalKeys {
+                LOCAL_KEYS.disk
+            } else {
+                COMPACT_DESKTOP.disk
+            },
+        ),
+        ("pi5b", pi, 96, profile.disk),
+    ] {
+        let dest = dir.join(format!("agentos-{name}.raw"));
+        ensure!(
+            copy_source(source, &dest, mib * MIB)? == expected,
+            "unexpected {name} rebuild digest"
+        );
+    }
+    // The Pi build also produces the QEMU reader. It validates the
+    // installed payload and is never installed on the Pi target.
+    let arm = pair.path().join("arm");
+    fs::create_dir(&arm)?;
+    let reader = pi
+        .parent()
+        .context("missing Pi build directory")?
+        .join("virtboot/u-boot.bin");
+    ensure!(
+        copy_source(&reader, &arm.join("virtboot.bin"), 1058456)? == profile.reader,
+        "unexpected Pi reader digest"
+    );
+    Ok(pair)
 }
 
 fn copy_source(src: &Path, dest: &Path, len: u64) -> Result<String> {
@@ -379,8 +468,16 @@ fn install(
             "wrong compact {name} source or capacity"
         );
     }
+    if !pc {
+        check_pi_control(&pin, std::env::var_os("AOS_PI_CONTROL").as_deref())?;
+    }
     let expected_fat = if pc {
         let profile = service_media()?;
+        let keys = std::env::var_os("AOS_EFI_PROVISION").is_some_and(|m| m == "local-keys");
+        ensure!(
+            keys == (pin == LOCAL_KEYS.disk),
+            "unexpected PC startup profile"
+        );
         provision_pins()
             .find(|p| p.profile == profile && p.disk == pin)
             .context("wrong PC99 diagnostic or disk digest")?
@@ -531,6 +628,24 @@ fn disk_hash(run: &Run, disk: &Path, name: &str) -> Result<String> {
 // Decode at most one disk plus an EOF probe. Sparse holes keep a returned
 // capacity-sized image cheap to inspect on the private scratch filesystem.
 fn capture(src: &Path, dest: &Path, bytes: u64, compressed: bool) -> Result<()> {
+    let format = if compressed {
+        Capture::Archive
+    } else {
+        Capture::Raw
+    };
+    capture_limited(src, dest, bytes, format)
+}
+
+#[derive(PartialEq)]
+enum Capture {
+    Raw,
+    Archive,
+    Installer,
+}
+
+fn capture_limited(src: &Path, dest: &Path, bytes: u64, format: Capture) -> Result<()> {
+    let compressed = format != Capture::Raw;
+    let installer = format == Capture::Installer;
     ensure!(
         src.symlink_metadata()?.is_file(),
         "expected regular capture"
@@ -551,7 +666,7 @@ fn capture(src: &Path, dest: &Path, bytes: u64, compressed: bool) -> Result<()> 
     );
     let mut input: Box<dyn Read> = if compressed {
         let mut decoder = zstd::Decoder::new(file.take(meta.len()))?;
-        decoder.window_log_max(27)?;
+        decoder.window_log_max(if installer { 23 } else { 27 })?;
         Box::new(decoder)
     } else {
         Box::new(file)
@@ -561,6 +676,7 @@ fn capture(src: &Path, dest: &Path, bytes: u64, compressed: bool) -> Result<()> 
     let zero = vec![0; buf.len()];
     let start = Instant::now();
     let mut pos = 0;
+    let mut resident = 0;
     while pos < bytes {
         ensure!(
             start.elapsed() < Duration::from_secs(1200),
@@ -571,6 +687,11 @@ fn capture(src: &Path, dest: &Path, bytes: u64, compressed: bool) -> Result<()> 
             .read_exact(&mut buf[..n])
             .context("short disk capture")?;
         if buf[..n] != zero[..n] {
+            resident += n as u64;
+            ensure!(
+                !installer || resident <= 128 * MIB,
+                "dense installer archive"
+            );
             out.seek(SeekFrom::Start(pos))?;
             out.write_all(&buf[..n])?;
         }
@@ -619,6 +740,7 @@ pub(super) fn test(run: &Run) -> Result<Value> {
     );
     match std::env::var_os("AOS_EFI_PROVISION") {
         None => provision_pair(run, &input),
+        Some(mode) if mode == "local-keys" => provision_pair(run, &input),
         Some(mode) if mode == "1" => efi::sized(run, &input),
         Some(mode) if mode == "rebuild-compact" => kit::rebuild(run, &input),
         _ => bail!("invalid EFI provision mode"),
@@ -690,7 +812,7 @@ mod tests {
     }
     #[test]
     fn release_desktop_is_provisioning_only() {
-        for pin in [&RELEASE_DESKTOP, &COMPACT_DESKTOP] {
+        for pin in [&RELEASE_DESKTOP, &COMPACT_DESKTOP, &LOCAL_KEYS] {
             assert!(desktop_fat(pin.fat));
             assert!(!desktop_fat(pin.disk));
             assert!(!PC_PINS
@@ -770,6 +892,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn installer_requires_one_sized_frame() -> Result<()> {
+        let data = [1; 4096];
+        let frame = zstd::bulk::compress(&data, 1)?;
+        installer_frame(&frame, 4096)?;
+        assert!(installer_frame(&frame, 4608).is_err());
+        assert!(installer_frame(&frame[..frame.len() - 1], 4096).is_err());
+        assert!(installer_frame(&[&frame[..], &frame[..]].concat(), 4096).is_err());
+        let unknown = zstd::encode_all(&data[..], 1)?;
+        assert!(installer_frame(&unknown, 4096).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn capture_bounds_and_sparse_round_trip() -> Result<()> {
         let dir = private_dir().tempdir()?;
         let src = dir.path().join("disk");
@@ -805,6 +940,31 @@ mod tests {
         let link = dir.path().join("link");
         std::os::unix::fs::symlink(&src, &link)?;
         assert!(capture(&link, &dir.path().join("linked"), n, true).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn pi_control_is_explicit_and_matches_the_release_build() -> Result<()> {
+        let pins = include_str!("../../../boards/rpi5/primary.sha256");
+        for (file, hash) in [
+            ("rpi5b_2gb.raw", PI_CONTROL.disk),
+            ("rpi5b_2gb/agentos.img", PI_CONTROL.payload),
+            ("virtboot/u-boot.bin", PI_CONTROL.reader),
+            ("u-boot-2024.07/u-boot.bin", PI_CONTROL.sd_loader.unwrap()),
+        ] {
+            ensure!(pins.lines().any(|line| line == format!("{hash}  {file}")));
+        }
+        for pin in PI_PINS {
+            let control = pin.disk == PI_CONTROL.disk;
+            for mode in [None, Some(std::ffi::OsStr::new("0"))] {
+                assert_eq!(check_pi_control(pin.disk, mode).is_err(), control);
+            }
+            assert_eq!(
+                check_pi_control(pin.disk, Some("1".as_ref())).is_ok(),
+                control
+            );
+            ensure!(check_pi_control(pin.disk, Some("01".as_ref())).is_err());
+        }
         Ok(())
     }
 
@@ -999,7 +1159,20 @@ fn verify_read(output: &str, pin: &PiPin) -> Result<()> {
 }
 
 // Never take paths, executables or firmware pins from the transported bundle.
-fn provision_record(receipt: &Value, board: &str) -> Result<(u64, String)> {
+pub(super) fn provision_record(receipt: &Value, board: &str) -> Result<(u64, String)> {
+    reviewed_record(
+        receipt,
+        board,
+        std::env::var_os("AOS_PI_CONTROL").as_deref(),
+    )
+}
+
+// Menu callers must use the reviewed profile for both the child and receipt.
+pub(super) fn reviewed_record(
+    receipt: &Value,
+    board: &str,
+    mode: Option<&std::ffi::OsStr>,
+) -> Result<(u64, String)> {
     ensure!(
         receipt["schema"] == 1
             && receipt["suite"] == "provision"
@@ -1021,7 +1194,21 @@ fn provision_record(receipt: &Value, board: &str) -> Result<(u64, String)> {
         min,
     )?;
     let pin = record["sha256"].as_str().context("missing disk hash")?;
+    if board == "pc99"
+        && (record["source_sha256"] == LOCAL_KEYS.disk || record["fat_sha256"] == LOCAL_KEYS.fat)
+    {
+        ensure!(
+            record["source_sha256"] == LOCAL_KEYS.disk && record["fat_sha256"] == LOCAL_KEYS.fat,
+            "local keys source and partition disagree"
+        );
+    }
     if board == "pi5b" {
+        check_pi_control(
+            record["source_sha256"]
+                .as_str()
+                .context("missing Pi source")?,
+            mode,
+        )?;
         ensure!(
             PI_PINS
                 .iter()
@@ -1090,22 +1277,217 @@ pub(super) fn rehearse(run: &Run) -> Result<Value> {
             .with_context(|| format!("set {key}"))
     };
     let bundle = path("BOOT_DISKS")?;
-    let receipt = File::options()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path("BOOT_RECEIPT")?)?;
-    ensure!(receipt.metadata()?.is_file(), "expected regular receipt");
-    let mut data = Vec::new();
-    receipt.take(MIB + 1).read_to_end(&mut data)?;
-    ensure!(data.len() <= MIB as usize, "oversized receipt");
+    let data = receipt_bytes(&path("BOOT_RECEIPT")?)?;
     let receipt: Value = serde_json::from_slice(&data)?;
     let bios = reader_firmware(run, &path("PAIR_INPUT")?)?;
     rehearse_pair(run, &bundle, &receipt, &bios)
 }
 
+fn receipt_bytes(path: &Path) -> Result<Vec<u8>> {
+    let receipt = File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    ensure!(receipt.metadata()?.is_file(), "expected regular receipt");
+    let mut data = Vec::new();
+    receipt.take(MIB + 1).read_to_end(&mut data)?;
+    ensure!(data.len() <= MIB as usize, "oversized receipt");
+    Ok(data)
+}
+
+// Apply the hosted writer's single-frame and declared-size requirements
+// before allocating any capacity-sized scratch file.
+fn installer_frame(packed: &[u8], bytes: u64) -> Result<()> {
+    ensure!(
+        zstd::zstd_safe::find_frame_compressed_size(packed) == Ok(packed.len()),
+        "expected one complete installer frame"
+    );
+    ensure!(
+        matches!(zstd::zstd_safe::get_frame_content_size(packed), Ok(Some(size)) if size == bytes),
+        "installer capacity differs from frame"
+    );
+    Ok(())
+}
+
+// Private staging only. The trusted operator supplies the original provision
+// receipt and the local USB test output. Neither is a signed attestation.
+pub(super) fn local_kit(run: &Run) -> Result<Value> {
+    let path = |name| {
+        std::env::var_os(name)
+            .map(PathBuf::from)
+            .with_context(|| format!("set {name}"))
+    };
+    let image = path("INSTALLER_OUT")?;
+    let pin = std::env::var("INSTALLER_SHA256")?;
+    let receipt = receipt_bytes(&path("BOOT_RECEIPT")?)?;
+    ensure!(
+        receipt == receipt_bytes(&image.join("provision.json"))?,
+        "different provision receipt"
+    );
+    let original: Value = serde_json::from_slice(&receipt)?;
+    let pi_control = original["evidence"]["pi5b"]["source_sha256"] == PI_CONTROL.disk;
+    let export =
+        std::env::var_os("INSTALLER_TRANSFER").as_deref() == Some(std::ffi::OsStr::new("1"));
+    ensure!(
+        !(pi_control && export),
+        "generic transfer omits Pi control warning"
+    );
+    let keyboard = receipt_bytes(&path("MGMT_RESULT")?.join("result.json"))?;
+    let proof: Value = serde_json::from_slice(&keyboard)?;
+    ensure!(
+        proof["passed"] == true
+            && proof["physical"] == false
+            && proof["installer"] == pin
+            && proof["targets"].as_array().is_some_and(|a| a.len() == 2),
+        "expected successful local keyboard result for this installer"
+    );
+    let stage = run.dir.join("incomplete");
+    fs::create_dir(&stage)?;
+    snapshot(
+        &image.join("installer.raw"),
+        &stage.join("installer.raw"),
+        128 * MIB,
+        &pin,
+    )?;
+    let mut sums = format!("{pin}  installer.raw\n");
+    for (i, board) in ["pc99", "pi5b"].into_iter().enumerate() {
+        let (bytes, raw) = provision_record(&original, board)?;
+        let row = &proof["targets"][i];
+        ensure!(
+            row["board"] == board
+                && row["bytes"] == bytes
+                && row["sha256"] == raw
+                && row["cancel_wr_bytes"] == 0
+                && row["written"].as_u64().is_some_and(|v| v > 0)
+                && row["read"].as_u64().is_some_and(|v| v >= 3 * bytes),
+            "missing verified {board} write"
+        );
+        let record = &original["evidence"][board];
+        let name = format!("agentos-{board}.raw.zst");
+        let len = record["archive_bytes"].as_u64().context("archive length")?;
+        ensure!(
+            record["archive"] == name && (1..=16 * MIB).contains(&len),
+            "invalid archive"
+        );
+        let digest = record["archive_sha256"].as_str().context("archive hash")?;
+        let target = stage.join(&name);
+        snapshot(
+            &image.join(format!("rootfs/etc/{board}.zst")),
+            &target,
+            len,
+            digest,
+        )?;
+        installer_frame(&fs::read(&target)?, bytes)?;
+        sums.push_str(&format!("{digest}  {name}\n"));
+    }
+    for (name, data) in [("provision.json", receipt), ("keyboard.json", keyboard)] {
+        let file = stage.join(name);
+        File::create_new(&file)?.write_all(&data)?;
+        sums.push_str(&format!("{}  {name}\n", sha256_file(&file)?));
+    }
+    if pi_control {
+        let warning = stage.join("CONTROL.txt");
+        File::create_new(&warning)?
+            .write_all(include_bytes!("../../../boards/rpi5/CONTROL.txt"))?;
+        sums.push_str(&format!("{}  CONTROL.txt\n", sha256_file(&warning)?));
+    }
+    File::create_new(stage.join("SHA256SUMS"))?.write_all(sums.as_bytes())?;
+    let digest = sha256_file(&stage.join("SHA256SUMS"))?;
+    let transfer = if export {
+        transfer::package(&image.join("initrd"), run, &stage, &original, &pin)?
+    } else {
+        Value::Null
+    };
+    let kit = run.dir.join("local-kit");
+    fs::rename(stage, &kit)?;
+    Ok(
+        json!({"transfer":transfer,"kit":kit,"manifest_sha256":digest,"physical":false,"installer_arch":"x86_64","diagnostic_only":true,"pi_uart_control":pi_control}),
+    )
+}
+
+pub(super) fn installer_inputs(run: &Run) -> Result<Value> {
+    let path = |name| {
+        std::env::var_os(name)
+            .map(PathBuf::from)
+            .with_context(|| format!("set {name}"))
+    };
+    let stage = path("USB_STAGE")?;
+    let bundle = path("BOOT_DISKS")?;
+    let data = receipt_bytes(&path("BOOT_RECEIPT")?)?;
+    let receipt: Value = serde_json::from_slice(&data)?;
+    let menu = stage.join("rootfs/etc");
+    let scratch = private_dir().tempdir()?;
+    let mut proofs = json!({});
+    for board in ["pc99", "pi5b"] {
+        let (bytes, pin) = provision_record(&receipt, board)?;
+        let source = &receipt["evidence"][board];
+        let name = format!("agentos-{board}.raw.zst");
+        ensure!(source["archive"] == name, "wrong {board} archive name");
+        let length = source["archive_bytes"]
+            .as_u64()
+            .context("missing archive length")?;
+        ensure!((1..=16 * MIB).contains(&length), "invalid archive length");
+        let archive = menu.join(format!("{board}.zst"));
+        snapshot(
+            &bundle.join(name),
+            &archive,
+            length,
+            source["archive_sha256"]
+                .as_str()
+                .context("missing archive pin")?,
+        )?;
+        installer_frame(&fs::read(&archive)?, bytes)?;
+        let (_, proof) = verify_disk(run, &receipt, board, &archive, scratch.path(), true)?;
+        proofs[board] = proof;
+        writeln!(
+            File::create_new(menu.join(format!("{board}.info")))?,
+            "{pin}\t{bytes}"
+        )?;
+    }
+    File::create_new(stage.join("provision.json"))?.write_all(&data)?;
+    Ok(proofs)
+}
+
 fn rehearse_pair(run: &Run, bundle: &Path, receipt: &Value, bios: &Path) -> Result<Value> {
     let tmp = private_dir().tempdir()?;
     verify_pair(run, bundle, receipt, bios, tmp.path())
+}
+
+fn verify_disk(
+    run: &Run,
+    receipt: &Value,
+    board: &str,
+    archive: &Path,
+    dest: &Path,
+    installer: bool,
+) -> Result<(PathBuf, Value)> {
+    let (bytes, pin) = provision_record(receipt, board)?;
+    let disk = dest.join(format!("{board}.raw"));
+    capture_limited(
+        archive,
+        &disk,
+        bytes,
+        if installer {
+            Capture::Installer
+        } else {
+            Capture::Archive
+        },
+    )?;
+    let hash = disk_hash(run, &disk, board)?;
+    ensure!(hash == pin, "{board} whole disk mismatch");
+    let (id, digest) = inspect_disk(run, &disk, board == "pc99", bytes)?;
+    ensure!(
+        receipt["evidence"][board]["fat_sha256"] == digest,
+        "{board} profile mismatch"
+    );
+    ensure!(
+        receipt["evidence"][board]["disk_id"] == id,
+        "{board} disk ID mismatch"
+    );
+    let proof =
+        json!({"verified_disk":board,"bytes":bytes,"sha256":hash,"disk_id":id,"fat_sha256":digest});
+    run.event(proof.clone())?;
+    Ok((disk, proof))
 }
 
 fn verify_pair(
@@ -1115,29 +1497,15 @@ fn verify_pair(
     bios: &Path,
     dest: &Path,
 ) -> Result<Value> {
-    let verify = |board: &str| -> Result<(PathBuf, Value)> {
-        let (bytes, pin) = provision_record(receipt, board)?;
-        let disk = dest.join(format!("{board}.raw"));
-        capture(
+    let verify = |board: &str| {
+        verify_disk(
+            run,
+            receipt,
+            board,
             &bundle.join(format!("agentos-{board}.raw.zst")),
-            &disk,
-            bytes,
-            true,
-        )?;
-        let hash = disk_hash(run, &disk, board)?;
-        ensure!(hash == pin, "{board} whole disk mismatch");
-        let (id, digest) = inspect_disk(run, &disk, board == "pc99", bytes)?;
-        ensure!(
-            receipt["evidence"][board]["fat_sha256"] == digest,
-            "{board} profile mismatch"
-        );
-        ensure!(
-            receipt["evidence"][board]["disk_id"] == id,
-            "{board} disk ID mismatch"
-        );
-        let proof = json!({"verified_disk":board,"bytes":bytes,"sha256":hash,"disk_id":id,"fat_sha256":digest});
-        run.event(proof.clone())?;
-        Ok((disk, proof))
+            dest,
+            false,
+        )
     };
     let (pc, pc99) = verify("pc99")?;
     let (pi, pi5b) = verify("pi5b")?;
@@ -1160,4 +1528,209 @@ fn verify_pair(
     "pi_payload_sha256":payload,"pi_payload_executed":false,"physical_boot_tested":false,
     "physical_write":false,"cluster_installer":false}),
     )
+}
+
+/// Exercise only the two diagnostic disks created by the private keyboard
+/// harness. The caller holds both original files and checks whole-disk
+/// identity and hashes on each side of this operation.
+pub fn keyboard_targets(
+    out: &Path,
+    scratch: &tempfile::TempDir,
+    reader: &Path,
+    sizes: (u64, u64),
+) -> Result<Value> {
+    WrittenProfile::Diagnostic.exercise(out, scratch, reader, sizes)
+}
+
+/// Selected by the calling scenario. Never infer UART authority from
+/// disk contents, the environment or an untrusted capture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WrittenProfile {
+    Diagnostic,
+    LocalKeys,
+    PiControl,
+}
+
+impl WrittenProfile {
+    pub fn check_report(self, report: &Value) -> Result<()> {
+        WrittenPair::from(self).check_report(report)
+    }
+
+    pub fn exercise(
+        self,
+        out: &Path,
+        scratch: &tempfile::TempDir,
+        reader: &Path,
+        sizes: (u64, u64),
+    ) -> Result<Value> {
+        WrittenPair::from(self).exercise(out, scratch, reader, sizes)
+    }
+}
+
+/// Only reviewed desktop and Pi inputs can construct a pair. The public
+/// archive and SSH profiles retain their stricter fixed image bindings.
+#[derive(Clone, Copy)]
+pub struct WrittenPair {
+    pc_fat: &'static str,
+    pi: &'static PiPin,
+}
+
+impl From<WrittenProfile> for WrittenPair {
+    fn from(profile: WrittenProfile) -> Self {
+        Self {
+            pc_fat: if profile == WrittenProfile::LocalKeys {
+                LOCAL_KEYS.fat
+            } else {
+                COMPACT_DESKTOP.fat
+            },
+            pi: match profile {
+                WrittenProfile::Diagnostic | WrittenProfile::LocalKeys => &ADMISSION,
+                WrittenProfile::PiControl => &PI_CONTROL,
+            },
+        }
+    }
+}
+
+impl WrittenPair {
+    pub fn keyboard_receipt(path: &Path) -> Result<Self> {
+        Self::menu_receipt(path, WrittenProfile::Diagnostic)
+    }
+
+    pub fn menu_receipt(path: &Path, profile: WrittenProfile) -> Result<Self> {
+        Ok(Self::menu_input(path, profile)?.0)
+    }
+
+    // Keep the same bounded receipt through the post-install checks.
+    pub fn menu_input(path: &Path, profile: WrittenProfile) -> Result<(Self, Value)> {
+        let receipt = serde_json::from_slice(&receipt_bytes(path)?)?;
+        Ok((Self::menu(&receipt, profile)?, receipt))
+    }
+
+    pub fn check_menu_disks(receipt: &Value, disks: &Value) -> Result<()> {
+        for name in ["pc99", "pi5b"] {
+            let expected = &receipt["evidence"][name];
+            ensure!(
+                expected["sha256"].is_string()
+                    && expected["bytes"].is_u64()
+                    && disks[name]["sha256"] == expected["sha256"]
+                    && disks[name]["bytes"] == expected["bytes"],
+                "wrong SSH {name} target"
+            );
+        }
+        Ok(())
+    }
+
+    pub(super) fn menu(receipt: &Value, profile: WrittenProfile) -> Result<Self> {
+        let evidence = &receipt["evidence"];
+        let control = profile == WrittenProfile::PiControl;
+        for name in ["pc99", "pi5b"] {
+            reviewed_record(
+                receipt,
+                name,
+                Some(std::ffi::OsStr::new(if control { "1" } else { "0" })),
+            )?;
+        }
+        let matches = |name: &str, disk: &str, fat: &str| {
+            evidence[name]["source_sha256"] == disk && evidence[name]["fat_sha256"] == fat
+        };
+        let pc = provision_pins()
+            .find(|p| desktop_fat(p.fat) && matches("pc99", p.disk, p.fat))
+            .context("unreviewed menu PC source")?;
+        ensure!(
+            (pc.disk == LOCAL_KEYS.disk) == (profile == WrittenProfile::LocalKeys),
+            "wrong PC startup profile"
+        );
+        let pi = PI_PINS
+            .iter()
+            .find(|p| matches("pi5b", p.disk, p.fat))
+            .context("unreviewed menu Pi source")?;
+        Ok(Self { pc_fat: pc.fat, pi })
+    }
+
+    pub fn pi_control(self) -> bool {
+        self.pi.disk == PI_CONTROL.disk
+    }
+
+    pub fn check_installed(
+        receipt: &Value,
+        profile: WrittenProfile,
+        targets: &Value,
+    ) -> Result<()> {
+        let pair = Self::menu(receipt, profile)?;
+        for name in ["pc99", "pi5b"] {
+            let id = receipt["evidence"][name]["disk_id"]
+                .as_str()
+                .context("missing provision disk ID")?;
+            ensure!(
+                !id.is_empty() && targets[name]["disk_id"] == id,
+                "different installed {name} disk"
+            );
+        }
+        pair.check_report(targets)
+    }
+
+    pub fn check_report(self, report: &Value) -> Result<()> {
+        let pi = &report["pi5b"];
+        let pin = self.pi;
+        ensure!(
+            report["physical"] == false
+                && report["pc99"]["fat_sha256"] == self.pc_fat
+                && report["pc99"]["boots"] == json!(desktop_boots(self.pc_fat))
+                && pi["fat_sha256"] == pin.fat
+                && pi["reader_sha256"] == pin.reader
+                && pi["payload_sha256"] == pin.payload
+                && pi["payload_executed"] == false,
+            "written targets disagree with selected profile"
+        );
+        Ok(())
+    }
+
+    pub fn exercise(
+        self,
+        out: &Path,
+        scratch: &tempfile::TempDir,
+        reader: &Path,
+        sizes: (u64, u64),
+    ) -> Result<Value> {
+        let run = Run {
+            root: repo_root()?,
+            dir: out.join("targets"),
+            start: Instant::now(),
+        };
+        fs::create_dir(&run.dir)?;
+        let dir = scratch.path().canonicalize()?;
+        ensure!(
+            !dir.to_string_lossy().contains(','),
+            "comma in QEMU drive path"
+        );
+        let pc = dir.join("pc99");
+        let pi = dir.join("pi5b");
+        for (file, bytes) in [(&pc, sizes.0), (&pi, sizes.1)] {
+            let meta = file.symlink_metadata()?;
+            ensure!(
+                meta.is_file() && meta.len() == bytes,
+                "unexpected written disk"
+            );
+        }
+        let bios = run.dir.join("virtboot.bin");
+        copy_reader(reader, &bios)?;
+        let (pc_id, pc_fat) = inspect_disk(&run, &pc, true, sizes.0)?;
+        let (pi_id, pi_fat) = inspect_disk(&run, &pi, false, sizes.1)?;
+        ensure!(
+            pc_fat == self.pc_fat && pi_fat == self.pi.fat,
+            "written FAT differs from selected profile"
+        );
+        let reader_hash = sha256_file(&bios)?;
+        pi_profile(&pi_fat, &reader_hash)?;
+        let boots = exercise_pc(&run, &pc, &pc_fat)?;
+        let payload = pi_readback(&run, &bios, &pi, &pi_fat)?;
+        let report = json!({
+            "pc99":{"disk_id":pc_id,"fat_sha256":pc_fat,"boots":boots},
+            "pi5b":{"disk_id":pi_id,"fat_sha256":pi_fat,"reader_sha256":reader_hash,
+                "payload_sha256":payload,"payload_executed":false},
+            "physical":false
+        });
+        self.check_report(&report)?;
+        Ok(report)
+    }
 }

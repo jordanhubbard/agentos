@@ -6,7 +6,48 @@ hosts Linux and FreeBSD as virtio guests. QEMU is the hardware emulator used
 for prototyping; the same driver PDs that own QEMU's virtio devices today are
 meant to own real devices on a board.
 
-Prepare [PC and Pi diagnostic images](docs/qualification/dec31/install-menu/) on Linux with `make GUEST_OS=none install-media`. Physical installation remains unqualified.
+Prepare [PC and Pi diagnostic images](docs/qualification/dec31/install-menu/) on Linux with `make GUEST_OS=none install-media`. Choose [option 3](docs/qualification/jan01/fitted-transfer/OPERATOR.md) to transfer a keyboard installer sized for a separate USB drive, or [option 4](docs/qualification/jan01/ssh-menu/) for a private SSH management environment. For a Pi 5B with a physically isolated debug cable, [option 5](docs/qualification/jan01/control-menu/) adds UART control without login. Use the [pinned SSH client](docs/qualification/jan01/ssh-access/OPERATOR.md) for the root shell, installer or console captures. Physical installation remains unqualified.
+
+For a PC without COM1, [option 6](docs/qualification/jan02/keyboard-consent/) prepares a local keyboard installer with a separate Pi diagnostic. The PC requires F10 then F6 within 12 seconds on every boot. This option has no SSH service. [Option 7](docs/qualification/jan02/ssh-local-keys/) combines the same local PC key sequence with SSH on the separate management station.
+
+Build and test a [private x86 UEFI installer for exact USB capacities](docs/qualification/dec31/usb-capacity/). It prepares a second drive for PC or Pi diagnostics. Keep its SSH credentials private.
+
+If the builder lacks the pinned Linux driver tree, [stage the installer drivers](docs/qualification/jan02/installer-drivers/) on a prepared host and set `MGMT_DRIVER_ROOT` to the private copy.
+
+For a separate Linux preparation workstation, [export a private keyboard kit](docs/qualification/jan02/preparation-kit/)
+with `make GUEST_OS=none export-keyboard-preparation` after rehearsal.
+The included tools recover images and check all three USB disks by role.
+
+Before building fitted media, [inventory the three authorized USB disks](docs/qualification/jan02/usb-plan/OPERATOR.md)
+on a trusted Linux host. Run `make GUEST_OS=none export-media-plan PRIVATE_OUT=/absolute/new-directory`
+to prepare the read-only tools. The planner reports exact capacities in menu order.
+To [import those sizes](docs/qualification/jan02/menu-inventory/), run
+`make GUEST_OS=none install-media MEDIA_INVENTORY=/absolute/inventory.json`
+and select i3, i4, i5, i6 or i7. Check the three role assignments before confirming.
+
+Options 2, 3 and 6 [test the selected transfer](docs/qualification/jan02/menu-transfer-boot/)
+before reporting success, including any setup image resized for a USB drive.
+Options 4, 5 and 7 [verify both disks written during the monitored SSH session](docs/qualification/jan02/ssh-menu-verify/)
+before reporting success. The written PC disk gets two additional QEMU checks and Arm U-Boot reads the Pi payload without running it.
+To move only the fitted manager disk to a trusted host, use the
+[private SSH transfer](docs/qualification/jan02/ssh-transfer/) and [checked receiver](docs/qualification/jan02/ssh-receive/). Keep the operator key separate.
+To [rehearse from a USB copy](docs/qualification/jan02/ssh-usb-chain/), use
+`make GUEST_OS=none test-ssh-usb-install` for option 4 or
+`make GUEST_OS=none test-control-usb-install` for option 5. Both use
+disposable QEMU disks and check a separate SSH debug boot after installation.
+With a [verified private keyboard kit](docs/qualification/jan01/keyboard-readback/OPERATOR.md),
+run `make GUEST_OS=none test-installer-written-targets` to exercise the installer,
+boot its PC disk twice in QEMU and verify the Pi payload through Arm U-Boot.
+The Pi payload stays unexecuted on the emulated board.
+For [private SSH setup](docs/qualification/jan01/ssh-target-readback/), run
+`make GUEST_OS=none test-installer-ssh-targets` to monitor the first PC boot
+from the separate management VM and repeat both target checks.
+For option 5, use the [Pi UART control rehearsal](docs/qualification/jan01/ssh-control-readback/)
+only on an isolated test setup. Anyone with debug cable access can issue commands.
+
+For the separate [saved QEMU pair](docs/qualification/jan01/usb-persist/),
+use [pair-console](docs/qualification/jan02/pair-console/) during a runtime
+SSH debug window to inspect each target's UART through its Linux manager.
 
 The [v0.10.0 release notes](CHANGELOG.md#0100---2026-12-31) describe the
 current scope. Use the [qualification runbook](docs/qualification/runbook.md)

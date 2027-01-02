@@ -1,0 +1,7 @@
+#468. On the existing SSH manager support text inspection of arbitrary
+console bytes. Require validated frames and cursor, visible skipped bytes,
+safe ASCII with unambiguous escapes and bounded rows. Keep capture binary.
+Exercise every byte and hostile controls. From the installed client on
+loopback check both resumed Arm boots against independent raw evidence.
+Require wrong collector and disconnected display refusal, revocation and
+successful isolated media handoff. No physical or native login claim.

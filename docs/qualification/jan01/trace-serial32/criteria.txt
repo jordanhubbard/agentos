@@ -1,0 +1,10 @@
+#492 private QEMU Arm MCS only. Serial17 lost batch median in 3/3.
+Test a larger serial burst than mid, 1280/32000 us instead of
+1000/25000. Retain the 4% share, 56 extra refills and zero flags.
+Same mid requester and collector, full frames, grouped output, caps,
+pressure, alternating order, one second deadline and ordered decisions.
+Order serial32-1 mid-1 mid-2 serial32-2 serial32-3 mid-3 rx restored.
+Require exact build, schedule, functional receipts and distinct captures.
+Each candidate needs <5% median rate loss and <10% p99 growth in direct,
+batch and per-generation combined scopes before the 30-boot campaign.
+RX and restored stock must pass. No threshold or stock baseline changes.

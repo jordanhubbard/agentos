@@ -1,0 +1,6 @@
+Require separate affirmative review and a new private directory outside
+the source tree. Preserve three existing choices. Use standalone PC and
+Pi images, three different exact capacities, QEMU SSH cancellation and
+both writes per enrollment, two enrollments, fitted rotation, cold boot,
+stale key and pin rejection and independent debug capture before summary.
+Never publish credentials, use physical media or attach external networks.

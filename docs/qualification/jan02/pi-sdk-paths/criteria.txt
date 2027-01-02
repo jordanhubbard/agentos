@@ -1,0 +1,18 @@
+Use the pinned seL4, Microkit, kit and Rust inputs from the preceding
+comparison. Test compile-time path mapping without editing any inputs,
+generated code or output binaries. Require a fresh all-source payload
+matching the original SHA-256, with the unmodified repack control, for
+an image match. Separately retain all six full file checks, flat bytes,
+.text and the strict mismatch verdict. Repeat under a different root.
+No substitution, new deployment pin, execution or verification claim.
+
+Follow-up after path-only mismatch and standalone compiler trials:
+also test target-only -Cmetadata=rpi5b_2gb for rkyv. Require two fresh
+end-to-end image matches under different roots with identical pins and
+no replacements. This is an empirical layout setting. Keep path-only
+and unmodified comparisons separate and retain strict SDK failures.
+
+After observing a one-byte e_shoff difference, compact the actual
+bundled LLD identifier at link time for the board variant only.
+Preserve the full version and revision. Require the same two exact
+image matches and independent six-file verdict. No output editing.

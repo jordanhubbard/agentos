@@ -1,0 +1,45 @@
+Linux 7.0.0-56-generic
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+CPU CORE    MAXMHZ
+  0    0 5700.0000
+  1    0 5700.0000
+  2    1 5700.0000
+  3    1 5700.0000
+  4    2 5700.0000
+  5    2 5700.0000
+  6    3 5700.0000
+  7    3 5700.0000
+  8    4 6000.0000
+  9    4 6000.0000
+ 10    5 6000.0000
+ 11    5 6000.0000
+ 12    6 5700.0000
+ 13    6 5700.0000
+ 14    7 5700.0000
+ 15    7 5700.0000
+ 16    8 4400.0000
+ 17    9 4400.0000
+ 18   10 4400.0000
+ 19   11 4400.0000
+ 20   12 4400.0000
+ 21   13 4400.0000
+ 22   14 4400.0000
+ 23   15 4400.0000
+ 24   16 4400.0000
+ 25   17 4400.0000
+ 26   18 4400.0000
+ 27   19 4400.0000
+ 28   20 4400.0000
+ 29   21 4400.0000
+ 30   22 4400.0000
+ 31   23 4400.0000
+intel_pstate
+powersave
+balance_performance
+intel_pstate
+powersave
+balance_performance
+ff9dc3e1b0d8b0bdd5911cb2d5974468f845aa82f9c803a21dc4810ab9b61bb0  /var/tmp/aos-ard.9dAP9aBB/disk/port-boot.bin
+4913227ce538e3220ce52f0e827ebab8260137ac244a6b9d25d0f80103c7e455  /var/tmp/aos-ard.9dAP9aBB/disk/port.raw
+37d7313c184fbb7ac673c4223cc3b1c00ab8ac74bf63f19f3e854b1144ba0a27  /var/tmp/arm-cells.rsOt9Eyk/pc.raw

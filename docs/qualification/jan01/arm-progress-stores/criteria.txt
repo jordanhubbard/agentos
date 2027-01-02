@@ -1,0 +1,10 @@
+#468 QEMU only. Direct loader, stock 2000/10000 first, single Linux KVM
+manager. Pilot separately before fixed control/probe/probe/control/
+probe/control/control/probe, CPUs 16-23. No changes to guest or 4096 rule.
+Require eight independent manager identities and launches. Inspect short
+refusals as failures. Probe must match all six manager progress loads
+against wire values and all worker and denial store increments. Measure
+wall, vCPU thread CPU and idle callbacks between loads 3 and 4, count
+time in inter-store gaps >=1ms and separate direction. Include boundary
+fragments. Report raw observations only. No attribution to a specific
+scheduler, physical board, or uninstrumented guest.

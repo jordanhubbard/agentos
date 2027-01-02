@@ -1,0 +1,25 @@
+{
+  "historical": true,
+  "intent": {
+    "job": "usb-progress",
+    "manager": "34b8c0b0-f6a9-4599-ba84-a0caf106d550",
+    "manager_request": "8cbc141e8c551564d5ce1243eedf4dd5",
+    "request": "bbca5132000000000000000000000001",
+    "serial": "AOS-LAB",
+    "version": 2
+  },
+  "receipt": {
+    "after": 15709,
+    "before": 562,
+    "epoch": 2,
+    "request": "8cbc141e8c551564d5ce1243eedf4dd5",
+    "retired": 1,
+    "seq": 6,
+    "stopped": [
+      16683,
+      0,
+      16687,
+      0
+    ]
+  }
+}

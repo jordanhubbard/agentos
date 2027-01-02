@@ -1,0 +1,101 @@
+{
+  "max_elapsed_ns": [
+    1212022488,
+    1236924215
+  ],
+  "min_after": [
+    5110,
+    6926
+  ],
+  "order": [
+    "debug",
+    "release"
+  ],
+  "passed": false,
+  "passes": [
+    4,
+    4
+  ],
+  "rows": [
+    {
+      "after": 5304,
+      "before": 173,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 1212022488,
+      "manager": "8f0553cb-8623-4594-a146-edad1748d10b",
+      "passed": true,
+      "physical": false,
+      "profile": "debug"
+    },
+    {
+      "after": 7582,
+      "before": 688,
+      "digest": "f6f9ab141bd618ed5fb34db2bb49cfc8e454f026dfde936b4aff93b630a4ab0a",
+      "elapsed_ns": 1236924215,
+      "manager": "3b8412b1-a90c-4fca-8e3f-85684419d556",
+      "passed": true,
+      "physical": false,
+      "profile": "release"
+    },
+    {
+      "after": 7136,
+      "before": 265,
+      "digest": "f6f9ab141bd618ed5fb34db2bb49cfc8e454f026dfde936b4aff93b630a4ab0a",
+      "elapsed_ns": 1056741088,
+      "manager": "fcd51fa1-8214-4e2f-8c9a-5ec7db2af150",
+      "passed": true,
+      "physical": false,
+      "profile": "release"
+    },
+    {
+      "after": 5143,
+      "before": 180,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 1139218772,
+      "manager": "679459ac-7016-4b66-8bda-d8ee821e4a8a",
+      "passed": true,
+      "physical": false,
+      "profile": "debug"
+    },
+    {
+      "after": 6926,
+      "before": 270,
+      "digest": "f6f9ab141bd618ed5fb34db2bb49cfc8e454f026dfde936b4aff93b630a4ab0a",
+      "elapsed_ns": 1144143279,
+      "manager": "b9ea825c-4fb7-4cbb-803a-f06bc25ebb8a",
+      "passed": true,
+      "physical": false,
+      "profile": "release"
+    },
+    {
+      "after": 5277,
+      "before": 179,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 1085401592,
+      "manager": "e2c43eb8-075b-4c6b-b1f5-6862b52797ed",
+      "passed": true,
+      "physical": false,
+      "profile": "debug"
+    },
+    {
+      "after": 5110,
+      "before": 184,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 1143765540,
+      "manager": "7710a1a0-298f-414d-b696-9d876a416891",
+      "passed": true,
+      "physical": false,
+      "profile": "debug"
+    },
+    {
+      "after": 7796,
+      "before": 268,
+      "digest": "f6f9ab141bd618ed5fb34db2bb49cfc8e454f026dfde936b4aff93b630a4ab0a",
+      "elapsed_ns": 1084132617,
+      "manager": "e435a222-e061-4b14-9d6e-4bd0897bba77",
+      "passed": true,
+      "physical": false,
+      "profile": "release"
+    }
+  ]
+}

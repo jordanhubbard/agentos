@@ -1,0 +1,19 @@
+{
+  "diagnostic_only": true,
+  "fit": null,
+  "installer": "/var/tmp/release010.STNIHMGO/main/_build/evidence/keyboard-WO3oWw/setup/installer.raw",
+  "keyboard": "/var/tmp/release010.STNIHMGO/main/_build/evidence/keyboard-WO3oWw/keyboard/result.json",
+  "package": "/var/tmp/release010.STNIHMGO/main/_build/evidence/installer-local-kit-fPBD5g/result.json",
+  "passed": true,
+  "pc99_bytes": 136315904,
+  "physical": false,
+  "pi5b_bytes": 251660288,
+  "provision": "/var/tmp/release010.STNIHMGO/main/_build/evidence/provision-UsWsak/result.json",
+  "schema": 1,
+  "setup_bytes": 134217728,
+  "sha256": "6e7fca8d34913698806780bfbacef6662fe348502ec44ad218600b58b3ebf08c",
+  "transfer": {
+    "directory": "/var/tmp/release010.STNIHMGO/main/_build/evidence/installer-local-kit-fPBD5g/transfer",
+    "manifest_sha256": "8f6baec04a09ff98f918f89a4b05ddcd74eae48763d2126931af97d0828e9a08"
+  }
+}

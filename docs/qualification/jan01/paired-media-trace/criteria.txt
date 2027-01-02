@@ -1,0 +1,10 @@
+Require both parents, exact integrated Make recipes and unchanged worker
+sources. Check all six new trace readers, the failed fold screen, host and
+management regressions. Build credential-free compact USB media, boot
+under UEFI and operate the keyboard installer on two disposable drives.
+Verify setup payloads and both targets. No hardware or cluster claim.
+
+Follow-up after reviewing the compact confirmation screens. Do not
+advise removal after read-only inspection, cancellation or failure.
+Identify a verified disk only after final digest, sequence check and
+close. Capture both cancellations with zero writes and both completions.

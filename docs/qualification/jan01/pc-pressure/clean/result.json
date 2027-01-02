@@ -1,0 +1,13 @@
+{
+  "elapsed_ms": 59631,
+  "error": null,
+  "evidence": {
+    "disk": "/var/tmp/aos-pressure.xDKQW6Jj/fresh/_build/evidence/pc99-admit-GocBLA/agentos-pc99.raw",
+    "disk_sha256": "2dca1c3a8bd74e9661d6e0900fb6f4585e5e3aebbdf7ed8a2ad633e2a663dbf4",
+    "physical_boot": false,
+    "trials": 5
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "pc99-admit"
+}

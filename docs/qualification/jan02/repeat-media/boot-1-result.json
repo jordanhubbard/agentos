@@ -1,0 +1,9 @@
+{
+  "evidence_sha256": "32263415b2e2939ff8beaa0144b696eb13101e81de73ff8f687243b010a33031",
+  "generation": 1,
+  "passed": true,
+  "physical": false,
+  "pi_executed": false,
+  "records": 6,
+  "same_inodes_checked": true
+}

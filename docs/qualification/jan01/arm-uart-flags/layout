@@ -1,0 +1,24 @@
+0dfd270ec15293ca1a2e65cc8a67cad64c17e9f449438d54f4b9b03cd0b55fc7  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/paired-software/_build/evidence/boot-kit-BMn92a/pair/arm/port.raw
+2af0a9521ea5e4a9cffd5ce3851cd16afc0b96ce989f31b933c89c6126f1f368  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/paired-software/_build/evidence/boot-kit-BMn92a/pair/arm/port-boot.bin
+981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/paired-software/_build/evidence/boot-kit-BMn92a/pair/arm/port.img
+b3242d1c8656f4216c18b80f40cbe73c250b17644056fb177603ad26a03b80dd  /home/jkh/.cache/agentos/next.ftY9dNpZ/period/preflight/efi498.wB7SBj/release09/paired-software/_build/evidence/boot-kit-BMn92a/pair/arm/port-report.txt
+981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436  /var/tmp/aos-flag.a1lxrPs6/agentos.img
+2831076
+LDR|INFO: kernel:      entry:   0x0000008060000000
+LDR|INFO: region: 0x00000000   addr: 0x0000000060000000   size: 0x0000000000258000   offset: 0x0000000000000000   type: 0x0000000000000001
+LDR|INFO: region: 0x00000001   addr: 0x0000000060258000   size: 0x000000000000b2b8   offset: 0x0000000000258000   type: 0x0000000000000001
+LDR|INFO: region: 0x00000002   addr: 0x00000000602732b8   size: 0x000000000001475c   offset: 0x00000000002632b8   type: 0x0000000000000001
+LDR|INFO: region: 0x00000003   addr: 0x0000000060297a18   size: 0x0000000000010088   offset: 0x0000000000277a14   type: 0x0000000000000001
+LDR|INFO: region: 0x00000004   addr: 0x00000000602a8000   size: 0x0000000000006520   offset: 0x0000000000287a9c   type: 0x0000000000000001
+LDR|INFO: region: 0x00000005   addr: 0x00000000602af000   size: 0x0000000000018000   offset: 0x000000000028dfbc   type: 0x0000000000000001
+LDR|INFO: region: 0x00000006   addr: 0x00000000602c8000   size: 0x00000000000001f8   offset: 0x00000000002a5fbc   type: 0x0000000000000001
+LDR|INFO: kernel:      entry:   0x0000008060000000
+LDR|INFO: region: 0x00000000   addr: 0x0000000060000000   size: 0x0000000000258000   offset: 0x0000000000000000   type: 0x0000000000000001
+LDR|INFO: region: 0x00000001   addr: 0x0000000060258000   size: 0x000000000000b2b8   offset: 0x0000000000258000   type: 0x0000000000000001
+LDR|INFO: region: 0x00000002   addr: 0x00000000602732b8   size: 0x000000000001475c   offset: 0x00000000002632b8   type: 0x0000000000000001
+LDR|INFO: region: 0x00000003   addr: 0x0000000060297a18   size: 0x0000000000010088   offset: 0x0000000000277a14   type: 0x0000000000000001
+LDR|INFO: region: 0x00000004   addr: 0x00000000602a8000   size: 0x0000000000006520   offset: 0x0000000000287a9c   type: 0x0000000000000001
+LDR|INFO: region: 0x00000005   addr: 0x00000000602af000   size: 0x0000000000018000   offset: 0x000000000028dfbc   type: 0x0000000000000001
+LDR|INFO: region: 0x00000006   addr: 0x00000000602c8000   size: 0x00000000000001f8   offset: 0x00000000002a5fbc   type: 0x0000000000000001
+   1e53c: d503207f     	wfi
+   1e540: 17ffffff     	b	0x1e53c

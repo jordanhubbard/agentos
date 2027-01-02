@@ -1,0 +1,7 @@
+#468. Run option 5 in private storage. Only an explicit control test
+may admit its unauthenticated UART profile. Require warning, both SSH
+writes, wrong operator and host denials, revocation on same manager
+boot, observed USB release and no-COM display, both later PC boots,
+control FAT + matching reader + payload hash, held identities and whole
+disk pins. Reject crossed profiles, readers and archive labels. Regress
+ordinary option 4 and keyboard. No device I/O, Pi execution or UART claim.

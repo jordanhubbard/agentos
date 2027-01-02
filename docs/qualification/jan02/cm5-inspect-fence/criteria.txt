@@ -1,0 +1,7 @@
+#516. Reconcile an uncertain record-fence response by reading both active job
+and fence in one read-only transaction with existing fencer permissions.
+Bind exact success to the validated original or resumed request. Refuse a
+missing or conflicting fence, predecessor, retired job and malformed reply.
+Exercise both profiles against the three TLS voters and mixed-ISA workers.
+Compare the quiescent pool before and after reads. Never infer physical
+exclusion, authorize dispatch or change a hold on the strength of this check.

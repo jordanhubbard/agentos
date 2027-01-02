@@ -1,0 +1,6 @@
+Recovery inventory lists at most 4096 distinct requests. A reservation
+must not make that inventory unreadable. Race two real publishers with
+4095 well-formed intents present. Exactly one wins the last slot.
+Verify a new request is refused, the last request can still complete,
+and the CLI can read all 4096 entries including the receipt. Keep
+reservation and receipt durability and the duplicate guards unchanged.

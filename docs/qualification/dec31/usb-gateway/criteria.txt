@@ -1,0 +1,7 @@
+#468 Private USB management console, before trials
+Boot the private x86 installer with QEMU USB serial. Through pinned SSH
+refuse wrong identity and no data, record both unmodified Arm virt admission
+boot markers and compare all captured bytes with the independent UART log.
+Remove adapter mid-session, require failure, preserve manager access.
+Require the normal disposable two-disk confirmation and verification path.
+No hardware, target login, guaranteed delivery or native Pi claim.

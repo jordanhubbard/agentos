@@ -1,0 +1,1 @@
+Choice [q]: Error: unknown field `^[[2J`, expected one of `schema`, `inventory_only`, `pc99`, `pi5b`, `setup` at line 1 column 12

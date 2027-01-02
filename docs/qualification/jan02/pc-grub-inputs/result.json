@@ -1,0 +1,101 @@
+{
+  "files": {
+    "grub-efi-amd64-bin_2.14-2ubuntu1_amd64.deb": {
+      "bytes": 934984,
+      "sha256": "9dbe44fb101e428c674b299011d1f20248222ce781e7f9bd2d0336a3b39520b1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/pool/main/g/grub2-unsigned/grub-efi-amd64-bin_2.14-2ubuntu1_amd64.deb"
+    },
+    "grub2-common_2.14-2ubuntu2.1_amd64.deb": {
+      "bytes": 2585520,
+      "sha256": "588adef32c4e4cb41f3cb82a0d0d24e5200e69071f4febeda91a84889217b2d1",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/pool/main/g/grub2/grub2-common_2.14-2ubuntu2.1_amd64.deb"
+    },
+    "grub2-unsigned_2.14-2ubuntu1.debian.tar.xz": {
+      "bytes": 1137908,
+      "sha256": "85368e1eacd1f6d72e54fa0c6169549f81b6cb237bc70c86fba44683a4c7b84f",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/pool/main/g/grub2-unsigned/grub2-unsigned_2.14-2ubuntu1.debian.tar.xz"
+    },
+    "grub2-unsigned_2.14-2ubuntu1.dsc": {
+      "bytes": 3662,
+      "sha256": "498520b62691b92cd2d3a0ad45691a85d823aaeb9ac8739f29fc14a558f43e6c",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/pool/main/g/grub2-unsigned/grub2-unsigned_2.14-2ubuntu1.dsc"
+    },
+    "grub2-unsigned_2.14.orig.tar.xz": {
+      "bytes": 7725668,
+      "sha256": "bc8d3c73535b8838d8c8e2654d73edc4e6ae8c8acdb45d5df5dc9a1547446d43",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/pool/main/g/grub2-unsigned/grub2-unsigned_2.14.orig.tar.xz"
+    },
+    "grub2_2.14-2ubuntu2.1.debian.tar.xz": {
+      "bytes": 1140304,
+      "sha256": "7bfc1a378230c266b1c1995ccdc42c32d5af6dd73ae2ab2d30dd346b3ff36b34",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/pool/main/g/grub2/grub2_2.14-2ubuntu2.1.debian.tar.xz"
+    },
+    "grub2_2.14-2ubuntu2.1.dsc": {
+      "bytes": 7380,
+      "sha256": "a422cc2b335c0344faed3a133d616bf653a98993429cdc8cd6fe5dc658c8cc52",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/pool/main/g/grub2/grub2_2.14-2ubuntu2.1.dsc"
+    },
+    "grub2_2.14.orig.tar.xz": {
+      "bytes": 7725668,
+      "sha256": "bc8d3c73535b8838d8c8e2654d73edc4e6ae8c8acdb45d5df5dc9a1547446d43",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/pool/main/g/grub2/grub2_2.14.orig.tar.xz"
+    },
+    "resolute-amd64.xz": {
+      "bytes": 1480032,
+      "sha256": "ed9ac41cb263efaecc5a06a0742dc56570e2fb5ff94c4f2e4b2fbdcddd73cf24",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/dists/resolute/main/binary-amd64/Packages.xz"
+    },
+    "resolute-updates-amd64.xz": {
+      "bytes": 1093632,
+      "sha256": "ed1bd94c89b0fd9f1e978606d92fefd682cba79382663e619eeb32c7ad5c2411",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/dists/resolute-updates/main/binary-amd64/Packages.xz"
+    },
+    "resolute-updates.release": {
+      "bytes": 137401,
+      "sha256": "14456a7c452690bdca65cda46f8c0a200b94874c8a3ce900e54e7ff0f8c24633",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/dists/resolute-updates/InRelease"
+    },
+    "resolute-updates.xz": {
+      "bytes": 425560,
+      "sha256": "f06065556431789cd2a9df292ea6a83110713b99e1e1cda5f8c967e6e444b352",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/dists/resolute-updates/main/source/Sources.xz"
+    },
+    "resolute.release": {
+      "bytes": 135549,
+      "sha256": "45f95ce276cdba3e41870516a130e03c58b8b7a79e9546b0efe9e526d255740c",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/dists/resolute/InRelease"
+    },
+    "resolute.xz": {
+      "bytes": 1001572,
+      "sha256": "dce0fc8e2a473b26f729b1204fd4c12ae068428f743f96761392a059ab7bbfcd",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/dists/resolute/main/source/Sources.xz"
+    }
+  },
+  "packages": {
+    "grub2": {
+      "binary": "grub2-common",
+      "deb": "grub2-common_2.14-2ubuntu2.1_amd64.deb",
+      "installed": "2.14-2ubuntu2.1",
+      "members": [
+        "grub2_2.14.orig.tar.xz",
+        "grub2_2.14-2ubuntu2.1.debian.tar.xz",
+        "grub2_2.14-2ubuntu2.1.dsc"
+      ],
+      "source_version": "2.14-2ubuntu2.1",
+      "suite": "resolute-updates"
+    },
+    "grub2-unsigned": {
+      "binary": "grub-efi-amd64-bin",
+      "deb": "grub-efi-amd64-bin_2.14-2ubuntu1_amd64.deb",
+      "installed": "2.14-2ubuntu1",
+      "members": [
+        "grub2-unsigned_2.14.orig.tar.xz",
+        "grub2-unsigned_2.14-2ubuntu1.debian.tar.xz",
+        "grub2-unsigned_2.14-2ubuntu1.dsc"
+      ],
+      "source_version": "2.14-2ubuntu1",
+      "suite": "resolute"
+    }
+  },
+  "passed": true
+}

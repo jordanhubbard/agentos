@@ -1,0 +1,12 @@
+#468, QEMU only. Install PC99 and Arm virt from the USB admission menu
+once. Lose both placement outputs and kill both managers. Require offline
+history for both completed jobs and both unresolved intents. Cold boot
+both again with the original disk inodes and hashes and fresh manager
+credentials, ports and boot IDs (port reuse allowed). Reject each old
+key, stale manager and resubmission of completed and unresolved requests
+through the same operator journal. Submit fresh work to both and verify
+real PC calls, Arm progress and live reconciliation. Require six journal
+rows after scratch removal, unchanged four prior records, two new
+witnesses, fresh manager IDs and unchanged disks. No resuming workload
+state, automatic failover, physical execution or exactly-once claim.
+Run the older journal workflow and host tests as regressions.

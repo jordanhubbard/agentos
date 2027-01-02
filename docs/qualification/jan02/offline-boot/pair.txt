@@ -1,0 +1,23 @@
+pair-before
+Pair preflight passed. Next boot 7.
+test saved::preflight ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 230 filtered out; finished in 0.10s
+serve
+test saved::serve ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 230 filtered out; finished in 58.42s
+pair-console-cut
+test transport::cut ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.88s
+pair-console-watch
+test watch ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 2.81s
+pair-console-resume
+test resume ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 1.18s
+pair-reviewed-shell
+test reviewed_shell ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.40s
+pair-after
+Pair preflight passed. Next boot 8.
+test saved::preflight ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 230 filtered out; finished in 0.09s

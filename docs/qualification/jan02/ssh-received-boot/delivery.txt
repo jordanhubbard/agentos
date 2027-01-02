@@ -1,0 +1,8 @@
+PASS altered SSH archive refused
+PASS independent received boot with original host binding
+PASS legacy decoder mismatch refused
+PASS local display, four SSH PTY menus, two cancellations and both writes
+PASS private SSH rotation, observation, target checks and diskless debug
+PASS private SSH transfer and received-image QEMU checks
+PASS private confirmation, both wrong pins, wrong size, exact extraction, permissions and no overwrite
+PASS rejected reused boot and ten inconsistent client receipts

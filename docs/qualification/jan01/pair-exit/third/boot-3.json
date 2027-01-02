@@ -1,0 +1,71 @@
+{
+  "error": "unanswered STATUS",
+  "fence": {
+    "control": {
+      "retry": 1,
+      "stderr": "aos-node: previous exchange uncertain, fence target before recovery\n",
+      "stdout": "",
+      "timeout": 142
+    },
+    "exits": [
+      {
+        "pid": 4059091,
+        "signal": 9
+      },
+      {
+        "pid": 4044885,
+        "signal": 9
+      },
+      {
+        "pid": 4033916,
+        "signal": 9
+      },
+      {
+        "pid": 4095700,
+        "signal": 9
+      }
+    ],
+    "prior": {
+      "absent_shell_us": 5632,
+      "boot_id": "5a0ba322-d745-4d68-83d1-61353998bd80",
+      "prefix": 3135,
+      "prior_pid": 4041996,
+      "reaped_us": 4094,
+      "remote_shell_pid": 212,
+      "ssh_pid": 4094057
+    },
+    "read": {
+      "declared": 0,
+      "error": "late STATUS incomplete: remote exit 143, 0/39 bytes",
+      "header": [
+        108,
+        97,
+        116,
+        101,
+        32,
+        49,
+        52,
+        51,
+        32,
+        48,
+        10
+      ],
+      "received": 0,
+      "remote_status": 143,
+      "trailer": [
+        100,
+        111,
+        110,
+        101,
+        10
+      ]
+    }
+  },
+  "generation": 3,
+  "injected": true,
+  "passed": false,
+  "physical": false,
+  "pi_executed": false,
+  "records": 10,
+  "same_inodes_checked": true
+}

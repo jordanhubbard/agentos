@@ -1,0 +1,7 @@
+#468 USB management, before changes
+Collect independently of the SSH session. Compare two real Arm virt boots
+over one QEMU FTDI adapter against separate source UART logs including a
+cursor resume. Refuse concurrent opens and snapshots after collector loss.
+Recover on the same manager with fresh session identity and reject old
+cursors. Preserve one-shot identity, silence, unplug and two-disk checks.
+No control channel, physical board, continuous delivery or DMA claim.

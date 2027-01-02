@@ -1,0 +1,13 @@
+{
+  "elapsed_ms": 38748,
+  "error": null,
+  "evidence": {
+    "disk": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/pc99-admit-Fjp3Pu/agentos-pc99.raw",
+    "disk_sha256": "2dca1c3a8bd74e9661d6e0900fb6f4585e5e3aebbdf7ed8a2ad633e2a663dbf4",
+    "physical_boot": false,
+    "trials": 5
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "pc99-admit"
+}

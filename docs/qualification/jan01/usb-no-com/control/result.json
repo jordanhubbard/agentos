@@ -1,0 +1,6 @@
+{
+  "installer": "862a6432fcd59cbaeef569efe35fbd0abe1825b3a8544280dea4d2398c0cb166",
+  "passed": true,
+  "physical": false,
+  "refusal": "unexpected UART: 0: uart:16550A port:000003F8 irq:4 tx:0 rx:0 CTS|DTR|DSR|CD"
+}

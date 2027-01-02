@@ -1,0 +1,9 @@
+Read all seven start keys at one active revision under the issuer role.
+Require the same holds, quota, inventory, grants, fence and history as
+inspection. Do not permit cancellation or publication from a read.
+Derive the prior participant mask for a partial restart from a live
+three-voter transaction and compare with independent scenario evidence.
+Reject inactive, inconsistent and malformed observations. Preserve
+subsequent fencing, atomic compare of every start and the existing CLI.
+Exercise partial and complete restart and eight handoffs with six
+mixed QEMU workers. No physical or VideoCore claim.

@@ -1,0 +1,8 @@
+537c567724d177b2beeb6c8a8c54c521d6c7e39a
+Linux 7.0.0-56-generic x86_64 GNU/Linux
+Sat Jan  2 06:08:30 UTC 2027
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+Copyright (c) 2003-2025 Fabrice Bellard and the QEMU Project developers
+taskset from util-linux 2.41.3
+981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436  /var/tmp/aos-half.rk62wToJ/rebuilt/stock/port.img

@@ -1,0 +1,8 @@
+Accept only the reviewed setup digest through an explicit alternate
+profile. Reject substitution in both directions, wrong firmware and
+extra files. Keep the ordinary profile unchanged. Verify the EFI and
+admission initrd allowlist, unchanged PID 1, writer, drivers and targets.
+On disposable QEMU only, verify unambiguous PC99 and Arm virt menus,
+cancel both with zero writes, confirm both, check full images, launch
+and place both jobs. Preflight and repeat after a saved cold boot with
+fresh management. Preserve any refusals. No physical targets or Pi claims.

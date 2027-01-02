@@ -1,0 +1,8 @@
+rq20
+test "$(git rev-parse HEAD)" = "$(cat "$src/../jan02/trace-rq20/base")"; \
+serial32
+test "$(git rev-parse HEAD)" = "$(cat "$src/../jan01/trace-serial32/base")"; \
+midcarry
+test "$(git rev-parse HEAD)" = "$(cat "$src/../jan01/trace-midcarry/base")"; \
+frame-mid
+test "$(git rev-parse HEAD)" = "$(cat "$src/../jan01/trace-frame-mid/base")"; \

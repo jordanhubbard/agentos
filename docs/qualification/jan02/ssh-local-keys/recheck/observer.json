@@ -1,0 +1,8 @@
+{
+  "collector": "a02de354-93a7-4018-9265-ce23c71e7adc",
+  "manager": "0be98e6a-dc2b-4a1c-bb3c-c8a67b2f5a69",
+  "physical": false,
+  "released": true,
+  "revoked_new_login": true,
+  "root_before_after": true
+}

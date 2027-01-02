@@ -1,0 +1,9 @@
+Use two fresh output directories and distinct caller time zones for each
+private keyboard profile. Check identical menu, initrd, standalone EFI,
+raw disk and compressed distribution. Preserve the previous setup pins
+and runtime file checks. Reject an altered input and compare new files
+with the same profile only. Run the diagnostic installer in QEMU with
+cancellation and both target writes, boot the received PC and check the
+Pi file through Arm virt. Exercise the new pair media with fresh saved
+install, offline checks and cold boot. Preserve any timing failures.
+No physical writes, host time changes, key reuse or public distribution.

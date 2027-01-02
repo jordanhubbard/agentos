@@ -1,0 +1,11 @@
+#468. Compare existing SIGSTOP against explicit QMP stop then SIGSTOP,
+SIGCONT then QMP cont on disposable Arm virt. Require identical workload,
+target and guard policy, alarm 142, actual stopped target, exact queued
+STATUS 14, duplicate refused, 39-byte receipt with terminal counters,
+unchanged reader and observation deadlines. No implicit retries.
+Four independent standalone trials per group on CPUs 8,10,12,14 then
+an installed pair. Keep abrupt suspension as a separate gate.
+For an abrupt missing reply, preserve original failed receipt before
+observing only the TX log up to 105 s after resume without replaying
+or touching the manager. Estimate possible charge for 500/10000 us
+and 1000/10000 us contexts. Treat timing as diagnostic, not causation.

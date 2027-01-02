@@ -211,6 +211,10 @@ qualification-rebuild-compact:
 	@test -n "$$PAIR_INPUT" || { echo 'set PAIR_INPUT to compact admission pair evidence' >&2; exit 1; }
 	AOS_PC99_IPC=survive AOS_PC99_DISPLAY=1080p PC99_BYTES=8000000000 PI5B_BYTES=16000000000 AOS_EFI_PROVISION=rebuild-compact cargo xtask qualify provision
 
+.PHONY: qualification-provision-pi-control
+qualification-provision-pi-control:
+	AOS_PI_CONTROL=1 cargo xtask qualify provision
+
 .PHONY: qualification-provision
 qualification-provision:
 	cargo xtask qualify provision
@@ -364,6 +368,11 @@ qualification-cluster-guest-recover:
 qualification-pc99-revoke:
 	cargo xtask qualify pc99-revoke
 
+.PHONY: qualification-pc99-pressure
+qualification-pc99-pressure: export PC99_PRESSURE := 1
+qualification-pc99-pressure:
+	cargo xtask qualify pc99-admit
+
 .PHONY: qualification-pc99-survive
 qualification-pc99-survive:
 	cargo xtask qualify pc99-survive
@@ -494,11 +503,14 @@ qualification-compact-preflight:
 test-management-node:
 	@set -eu; dir=$$(mktemp -d); trap 'rm -f "$$dir/test-node"; rmdir "$$dir"' EXIT; \
 	$(CC) -std=c11 -O2 -Wall -Wextra -Werror -Ikernel/agentos-root-task/include/contracts tools/management/test_node.c -o "$$dir/test-node"; \
-	(cd "$$dir" && ./test-node)
+	(cd "$$dir" && ./test-node); \
+	pins=docs/qualification/jan02/arm-service-progress/frames.sha256; \
+	sha256sum --strict --quiet -c "$$pins"; \
+	while read -r sha frame; do cat "$$frame"; done <"$$pins" | "$$dir/test-node" --frames
 
 .PHONY: test-management-reboot
 test-management-reboot:
-	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management reboot::restart_boundary -- --exact reboot::late_framing reboot::fragment_archive
+	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management reboot::restart_boundary -- --exact reboot::late_framing reboot::fragment_archive reboot::counters::replay
 
 qualification-management qualification-arm-installed: test-management-reboot
 qualification-management: test-management-uart test-management-node
@@ -1108,12 +1120,14 @@ qualification-trace-dual-period-replay qualification-trace-dual-period-screen: e
 qualification-trace-dual-period-replay qualification-trace-dual-period-screen: BATCH_REPLAY := budget::residency::admission::release::dual_period
 
 # Private QEMU experiments only. Refuse any dirty lab or reused output.
-.PHONY: qualification-trace-serial37-live qualification-trace-four-live qualification-trace-inline-live qualification-trace-prefix-live qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live
-qualification-trace-serial37-live qualification-trace-four-live qualification-trace-inline-live qualification-trace-prefix-live qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live:
+.PHONY: qualification-trace-frame-group-live qualification-trace-group37-live qualification-trace-serial37-live qualification-trace-four-live qualification-trace-inline-live qualification-trace-prefix-live qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live
+qualification-trace-frame-group-live qualification-trace-group37-live qualification-trace-serial37-live qualification-trace-four-live qualification-trace-inline-live qualification-trace-prefix-live qualification-trace-pair-words-live qualification-trace-status-frame-live qualification-trace-status-scalar-live:
 	@set -eu; umask 077; test -n "$(TRACE_FRAME_LAB)" && test -n "$(SCHED_WORK)" || exit 2; \
 	src="$(CURDIR)/docs/qualification/dec31/trace-status-frame"; \
 	base=$$(cat "$$src/base"); out=$$(realpath -m "$(SCHED_WORK)"); faults="fault dirty"; links=0; \
 	case "$@" in \
+	*-frame-group-live) src="$(CURDIR)/docs/qualification/dec31/trace-frame-group"; base=$$(cat "$$src/base"); runs="framegroup-1 frame-1 group-1 frame-2 group-2 framegroup-2 group-3 framegroup-3 frame-3"; links=1;; \
+	*-group37-live) src="$(CURDIR)/docs/qualification/dec31/trace-group37"; base=$$(cat "$$src/base"); runs="group37-1 serial37-1 group-1 serial37-2 group-2 group37-2 group-3 group37-3 serial37-3"; faults=; links=1;; \
 	*-serial37-live) src="$(CURDIR)/docs/qualification/dec31/trace-serial37"; base=$$(cat "$$src/base"); runs="serial37-1 asym-1 stock-1 asym-2 stock-2 serial37-2 stock-3 serial37-3 asym-3"; faults=; links=1;; \
 	*-four-live) src="$(CURDIR)/docs/qualification/dec31/trace-four"; base=$$(cat "$$src/base"); runs="four-1 inline-1 stock-1 inline-2 stock-2 four-2 stock-3 four-3 inline-3"; faults=; links=1;; \
 	*-inline-live) src="$(CURDIR)/docs/qualification/dec31/trace-inline"; base=$$(cat "$$src/base"); runs="inline-1 prefix-1 stock-1 prefix-2 stock-2 inline-2 stock-3 inline-3 prefix-3"; faults=; links=1;; \
@@ -1134,6 +1148,8 @@ qualification-trace-serial37-live qualification-trace-four-live qualification-tr
 		fault|dirty) v=$$n; expected=2;; *) v=trial;; esac; \
 		if test -n "$$v"; then \
 			archive="$$src/$$v.patch.gz"; if test "$$v" = group; then archive="$$src/../trace-group/trial.patch.gz"; fi; \
+			if test "$@" = qualification-trace-frame-group-live; then case "$$n" in frame-*) archive="$$src/../trace-status-frame/trial.patch.gz";; esac; fi; \
+			if test "$@" = qualification-trace-group37-live; then case "$$n" in serial37-*) archive="$$src/../trace-serial37/trial.patch.gz";; esac; fi; \
 			if test "$@" = qualification-trace-serial37-live; then case "$$n" in asym-*) archive="$$src/../trace-asymmetric/asym.patch.gz";; esac; fi; \
 			if test "$@" = qualification-trace-four-live; then case "$$n" in inline-*) archive="$$src/../trace-inline/trial.patch.gz";; esac; fi; \
 			if test "$@" = qualification-trace-inline-live; then case "$$n" in prefix-*) archive="$$src/../trace-prefix/trial.patch.gz";; esac; fi; \
@@ -1150,6 +1166,7 @@ qualification-trace-serial37-live qualification-trace-four-live qualification-tr
 		fi; \
 		sha256sum _build/qemu_virt_aarch64/agentos.img >"$$f.sha256"; \
 		if test "$$links" = 1; then sha256sum _build/qemu_virt_aarch64/child_spawn_parent.elf _build/qemu_virt_aarch64/log_drain.elf >"$$f.elf"; fi; \
+		if test "$@" = qualification-trace-frame-group-live; then sha256sum _build/qemu_virt_aarch64/serial_pd.elf >>"$$f.elf"; fi; \
 		if test "$$n" = "$${runs%% *}"; then \
 			llvm-objdump -d --disassemble-symbols=serial_pd_main _build/qemu_virt_aarch64/serial_pd.elf >"$$out/service.asm"; \
 			llvm-objdump -d --disassemble-symbols=run_generation _build/qemu_virt_aarch64/child_spawn_parent.elf >"$$out/requester.asm"; \
@@ -1478,6 +1495,29 @@ qualification-trace-joined-replay qualification-trace-joined-screen \
 qualification-trace-prefix-replay qualification-trace-prefix-screen \
 qualification-trace-inline-replay qualification-trace-inline-screen \
 qualification-trace-four-replay qualification-trace-four-screen \
+qualification-trace-frame-flip-replay \
+qualification-trace-fifo32-replay qualification-trace-fifo32-screen \
+qualification-trace-fifo3-replay qualification-trace-fifo3-screen \
+qualification-trace-fifo28-replay qualification-trace-fifo28-screen \
+qualification-trace-fifohalf-replay qualification-trace-fifohalf-screen \
+qualification-trace-fifo25-replay qualification-trace-fifo25-screen \
+qualification-trace-rq20-replay qualification-trace-rq20-screen \
+qualification-trace-serial32-replay qualification-trace-serial32-screen \
+qualification-trace-serial17-replay qualification-trace-serial17-screen \
+qualification-trace-midcarry-replay qualification-trace-midcarry-screen \
+qualification-trace-midfifo-replay qualification-trace-midfifo-screen \
+qualification-trace-all25-replay qualification-trace-all25-screen \
+qualification-trace-frame-mid-replay qualification-trace-frame-mid-screen \
+qualification-trace-frame-five-replay qualification-trace-frame-five-screen \
+qualification-trace-fifo16-replay qualification-trace-fifo16-screen \
+qualification-trace-serial-half-replay qualification-trace-serial-half-screen \
+qualification-trace-batch-register-replay qualification-trace-batch-register-screen \
+qualification-trace-requester-half-replay qualification-trace-requester-half-screen \
+qualification-trace-trio-replay qualification-trace-trio-screen \
+qualification-trace-frame-period-replay qualification-trace-frame-period-screen \
+qualification-trace-frame-phases-replay qualification-trace-fifo-slices-replay qualification-trace-fifo-drain-replay \
+qualification-trace-frame-group-replay qualification-trace-frame-group-screen \
+qualification-trace-group37-replay qualification-trace-group37-screen \
 qualification-trace-serial37-replay qualification-trace-serial37-screen \
 qualification-trace-deep-group-replay qualification-trace-deep-group-screen \
 qualification-trace-serial20-replay qualification-trace-serial20-screen \
@@ -1508,6 +1548,7 @@ qualification-trace-ready-drain-replay \
 qualification-trace-ready-spans-replay \
 qualification-trace-ready-irq-replay qualification-trace-ready-irq-screen \
 qualification-trace-irq-eight-replay qualification-trace-irq-eight-screen \
+qualification-trace-fold-replay qualification-trace-fold-screen \
 qualification-trace-carry-replay qualification-trace-carry-screen \
 qualification-trace-yield-words-replay qualification-trace-turn-tag-replay qualification-trace-frozen-child-replay qualification-trace-irq-turn-replay qualification-child-timeout-replay qualification-trace-turn-replay qualification-trace-words-replay qualification-trace-context-reuse-replay qualification-trace-child-budget-replay qualification-trace-yield-space-replay qualification-trace-idle-call-replay \
 qualification-trace-tagfast-replay qualification-trace-request40-replay qualification-trace-call-spans-replay qualification-trace-twin-replay qualification-trace-chunk-replay qualification-trace-yield-call-replay qualification-trace-short-span-replay qualification-trace-unswitch-replay qualification-trace-wake-bounds-replay qualification-trace-status-words-replay qualification-trace-batch-budget-replay qualification-trace-batch-end-replay qualification-trace-donor-replay qualification-trace-pressure-entry-replay qualification-trace-residency-replay qualification-trace-admission-replay qualification-trace-service-period-replay qualification-trace-release-replay qualification-trace-reset-replay qualification-trace-tune-replay qualification-trace-blocks-replay qualification-trace-pack-replay qualification-trace-edges-replay qualification-trace-joint-replay qualification-trace-scan-replay qualification-trace-tags-replay qualification-trace-blend-replay qualification-trace-duo-replay qualification-trace-mid-replay qualification-trace-quick-replay qualification-trace-encoded-replay qualification-trace-window-replay qualification-trace-compact-replay qualification-trace-mr-call-replay qualification-trace-short-call-replay qualification-trace-call-replay qualification-trace-outline-replay qualification-trace-split-replay qualification-trace-short-direct-replay qualification-trace-sporadic-irq-replay qualification-trace-exact-replay qualification-trace-merged-replay qualification-trace-dense-replay qualification-trace-idle-replay qualification-trace-fixed-replay:
@@ -1874,14 +1915,14 @@ CM5_FLEET_RESTART += qualification-cm5-fleet-restart-damage
 CM5_FLEET_RESTART += qualification-cm5-fleet-restart-transfer
 CM5_FLEET_RESTART += qualification-cm5-fleet-restart-policy
 CM5_FLEET_RESTART += qualification-cm5-fleet-restart-lists
-CM5_FLEET_RESTART += qualification-cm5-fleet-restart-confirm qualification-cm5-fleet-restart-repeat qualification-cm5-fleet-restart-partial
+CM5_FLEET_RESTART += qualification-cm5-fleet-restart-confirm qualification-cm5-fleet-restart-repeat qualification-cm5-fleet-restart-partial qualification-cm5-fleet-restart-unstarted qualification-cm5-fleet-restart-eight
 CM5_FLEET_RESTART += qualification-cm5-fleet-restart-complete
 CM5_FLEET_RESTART += qualification-cm5-fleet-restart-unconfirmed
-$(addprefix qualification-cm5-fleet-restart-,confirm repeat partial complete unconfirmed): private CM5_ARM_FLAGS += -DCM5_FLEET_CONFIRM
+$(addprefix qualification-cm5-fleet-restart-,confirm repeat partial unstarted eight complete unconfirmed): private CM5_ARM_FLAGS += -DCM5_FLEET_CONFIRM
 .PHONY: build-cm5-checkpoint
 build-cm5-checkpoint:
 	cargo build $(if $(wildcard Cargo.lock),--locked) -p xtask --bin agentos-checkpoint
-CM5_TRANSFER_TESTS := $(addprefix qualification-cm5-fleet-restart-,transfer policy lists confirm repeat partial complete unconfirmed)
+CM5_TRANSFER_TESTS := $(addprefix qualification-cm5-fleet-restart-,transfer policy lists confirm repeat partial unstarted eight complete unconfirmed)
 $(CM5_TRANSFER_TESTS): build-cm5-checkpoint
 $(CM5_TRANSFER_TESTS): export CM5_CHECKPOINT_TOOL := $(abspath _build/cargo/debug/agentos-checkpoint)
 CM5_FLEET_VK += $(CM5_FLEET_RESTART)
@@ -2036,6 +2077,8 @@ $(CM5_NET_TESTS): build-cm5-network
 				qualification-cm5-fleet-restart-confirm) probe=worker_race::fleet_restart::restart_confirm;; \
 				qualification-cm5-fleet-restart-repeat) probe=worker_race::fleet_restart::restart_repeat;; \
 				qualification-cm5-fleet-restart-partial) probe=worker_race::fleet_restart::restart_partial;; \
+				qualification-cm5-fleet-restart-unstarted) probe=worker_race::fleet_restart::restart_unstarted;; \
+				qualification-cm5-fleet-restart-eight) probe=worker_race::fleet_restart::restart_eight;; \
 				qualification-cm5-fleet-restart-complete) probe=worker_race::fleet_restart::restart_complete;; \
 				qualification-cm5-fleet-restart-unconfirmed) probe=worker_race::fleet_restart::restart_unconfirmed;; \
 				qualification-cm5-fleet-confirm) probe=worker_race::confirmed_vulkan;; \
@@ -4898,6 +4941,33 @@ test-cm5-reserve: build-cm5-reserve
 	cargo test --locked --offline -p xtask --lib cm5_reservation::
 	cargo test --locked --offline -p xtask --test cm5_reserve
 
+# Private mixed fleet only. A successful fence mutation loses its client
+# reply on both the original and the eighth successor. Verify the public
+# CLI against the exact transactions and separately obtained observations.
+.PHONY: qualification-cm5-fleet-fence-cut
+qualification-cm5-fleet-fence-cut: build-cm5-reserve
+	@set -eu; umask 077; mkdir -p "$(CM5_LAB)"; \
+	lab=$$(mktemp -d "$(abspath $(CM5_LAB))/cut.XXXXXXXX"); echo "Fence lab: $$lab"; \
+	$(MAKE) GUEST_OS=none qualification-cm5-fleet-restart-eight CM5_LAB="$$lab" CM5_FENCE_CUT=1; \
+	tool=_build/cargo/debug/agentos-cm5-reserve; dir="$$lab/restart"; \
+	for role in original resumed; do \
+	    case $$role in original) suffix=; input=reservation.json; idcmd=id;; \
+	      resumed) suffix=-resumed; input=unstarted.json-8; idcmd=handoff-id;; esac; \
+	    id=$$("$$tool" "$$idcmd" <"$$dir/$$input"); \
+	    for op in record inspect; do \
+	        case $$op in record) stem=fence-$$role;; inspect) stem=read-$$role-fence;; esac; \
+	        "$$tool" "$$op-fence$$suffix" <"$$dir/$$input" >"$$lab/$$stem.cli"; \
+	        cmp "$$lab/$$stem.cli" "$$dir/$$stem.txn"; \
+	    done; \
+	    check=check-inspect-fence$$suffix; \
+	    if "$$tool" "$$check" "$$dir/fence-$$role.log" <"$$dir/$$input" >"$$lab/$$role.empty" 2>"$$lab/$$role.err"; then exit 1; fi; \
+	    test ! -s "$$lab/$$role.empty"; grep -Fx 'Error: unconfirmed fence record' "$$lab/$$role.err"; \
+	    "$$tool" "$$check" "$$dir/read-$$role-fence.log" <"$$dir/$$input" >"$$lab/$$role.observed"; \
+	    printf 'observed-fence-record %s\n' "$$id" | cmp - "$$lab/$$role.observed"; \
+	    jq -Rse --arg id "$$id" --arg role "fence-$$role" \
+	        '[split("\n")[] | fromjson? | objects | select(.fence_cut==$$role)] | length==1 and (.[0] | .exit==1 and .observed==$$id and .stdout_bytes==0 and .withheld_bytes>0)' "$$lab/quorum.log"; \
+	done; echo "PASS: both CM5 fence replies lost after commit and reconciled"
+
 .PHONY: test-trace-prefix qualification-trace-prefix-replay qualification-trace-prefix-screen
 test-trace-prefix: private PEER_VARIANT := prefix
 test-trace-inline: private PEER_VARIANT := inline
@@ -4963,6 +5033,10 @@ test-trace-serial37:
 	echo "PASS: serial budget, period, binding checks and marker only"
 qualification-trace-serial37-replay qualification-trace-serial37-screen: test-trace-serial37
 
+.PHONY: management-pack-display
+management-pack-display:
+	@/usr/bin/timeout -k 3 45 cargo run --locked --offline -q -p xtask --bin agentos-console -- --pack-display
+
 .PHONY: management-send-display management-extract-display qualification-management-display
 management-send-display:
 	@timeout -k 3 45 cargo run --locked --offline -q -p xtask --bin agentos-console -- --send-display
@@ -4999,30 +5073,79 @@ qualification-management-pc-single-screen:
 qualification-management-late:
 	MGMT_RESULT="$${MGMT_RESULT:?set MGMT_RESULT}" timeout -k 5 100 cargo test --locked --offline -p xtask --test management -- --ignored --exact reboot::fragments --nocapture
 
+.PHONY: installer-drivers test-installer-drivers
+installer-drivers:
+	$(MAKE) -C tools/management installer-drivers
+
+test-installer-drivers:
+	$(MAKE) -C tools/management test-installer-drivers
+
 .PHONY: install-media
 install-media:
 	cargo xtask install-media
 
 .PHONY: media-writer test-media-writer
+.PHONY: media-readback
+media-readback:
+	mkdir -p _build/tools
+	$(CC) -Wall -Wextra -Werror -O2 -DAOS_READBACK tools/media-writer/writer.c -o _build/tools/agentos-readback -lcrypto
+
 media-writer:
 	mkdir -p _build/tools
-	$(CC) -Wall -Wextra -Werror -O2 tools/media-writer/writer.c -o _build/tools/agentos-write -lcrypto
+	$(CC) -Wall -Wextra -Werror -O2 tools/media-writer/writer.c -o _build/tools/agentos-write -lcrypto -lzstd
 
 # Only a new private file is attached as a writable drive.
-test-media-writer: media-writer
+.PHONY: test-keyboard-usb-install test-control-usb-readback test-control-usb-install test-ssh-usb-install
+test-media-writer test-control-usb-readback test-control-usb-install test-ssh-usb-install test-keyboard-usb-install: media-writer media-readback
 	@set -eu; umask 077; \
 	lab=$$(mktemp -d /var/tmp/agentos-usb.XXXXXXXX); echo "Evidence: $$lab"; \
-	mkdir -p "$$lab/root/dev" "$$lab/root/sys"; \
-	cp _build/tools/agentos-write "$$lab/root/write"; \
+	writes='changed hidden split cancel fixed nonblank digest capacity io pc99 pi5b'; \
+	reads='pc99 pi5b serial stale wrong-size fixed damaged'; \
+	setup=; install=; writer=_build/tools/agentos-write; checker=_build/tools/agentos-readback; writer_ram=1536; deadline=45; \
+	case "$@" in \
+	  test-keyboard-usb-install) setup=keyboard; \
+	    : "$${BOOT_RECEIPT:?}" "$${PI_READER:?}" "$${SETUP_BYTES:?}"; \
+	    make GUEST_OS=none PRIVATE_OUT="$$lab/tools" export-media-preparation; \
+	    make GUEST_OS=none PRIVATE_OUT="$$lab/writer" export-setup-writer; \
+	    mkdir "$$lab/kit"; tar -xf "$$lab/tools/preparation.tar" -C "$$lab/kit"; \
+	    tar -xf "$$lab/writer/writer.tar" -C "$$lab/writer"; \
+	    (cd "$$lab/kit" && sha256sum --strict -c SHA256SUMS); \
+	    (cd "$$lab/writer" && sha256sum --strict -c SHA256SUMS); \
+	    writer="$$lab/writer/agentos-write"; checker="$$lab/kit/agentos-readback"; \
+	    input="$$lab/setup.raw"; \
+	    "$$lab/kit/agentos-media" --setup-bytes "$$SETUP_BYTES" unpack "$$TRANSFER_DIR" "$$TRANSFER_SHA256" \
+	      "$$PC99_BYTES" "$$PI5B_BYTES" setup "$$input" >"$$lab/setup.json"; \
+	    pin=$$(jq -er 'select(.diagnostic_only and .published=="setup") | .setup' "$$lab/setup.json");; \
+	  test-control-usb-readback) setup=control;; \
+	  test-control-usb-install) setup=control; install=test-pi-control-menu-targets;; \
+	  test-ssh-usb-install) setup=diagnostic; install=test-installer-ssh-menu-targets;; \
+	esac; \
+	if test -n "$$setup"; then \
+	  trap 'rm -f "$$lab/root/raw" "$$lab/initrd" "$$lab/$$setup.raw" "$$lab/damaged.raw"' EXIT; \
+	  if test "$$setup" != keyboard; then input=$$SSH_SETUP_RAW; pin=$$SSH_SETUP_SHA256; fi; \
+	  writes=$$setup; reads="$$setup damaged"; writer_ram=2048; \
+	  size=$${SETUP_BYTES-201327104}; \
+	  test -f "$$input" && test ! -L "$$input" && \
+	    test "$$(stat -c %s -- "$$input")" = "$$size" && \
+	    test "$$size" -ge 134217728 && test "$$size" -le 137438953472 && test "$$((size%512))" = 0 || exit 1; \
+	  if test "$$size" -gt 201327104; then deadline=$$((45+45*((size+1073741823)/1073741824))); fi; \
+	  src=$$(realpath -- "$$input"); \
+	  test "$$(sha256sum "$$src" | cut -c1-64)" = "$$pin" || { echo 'Wrong setup pin'; exit 1; }; \
+	else src=$$(realpath "$$BOOT_DISKS"); fi; \
+	mkdir -p "$$lab/root/dev" "$$lab/root/sys" "$$lab/root/proc"; \
+	cp "$$writer" "$$lab/root/write"; \
+	cp "$$checker" "$$lab/root/check"; \
 	$(CC) -static -Wall -Wextra -Werror -O2 tools/media-writer/test-init.c -o "$$lab/root/init"; \
 	ldd "$$lab/root/write" | awk '/=> \// {print $$3} $$1 ~ /^\// {print $$1}' | \
 	  xargs -r cp -L --parents -t "$$lab/root"; \
 	zstd -dc "$$USB_MODULE" >"$$lab/root/usb.ko"; \
-	kernel=$$(realpath "$$USB_KERNEL"); src=$$(realpath "$$BOOT_DISKS"); \
+	kernel=$$(realpath "$$USB_KERNEL"); \
 	cd "$$lab"; \
-	for scenario in cancel fixed nonblank digest capacity io pc99 pi5b; do \
-	  disk="$$scenario.raw"; board=pc99; removable=on; answer='WRITE AOS-SCRATCH'; want=1; \
+	for scenario in $$writes; do \
+	  disk="$$scenario.raw"; board=pc99; review=; removable=on; answer='WRITE AOS-SCRATCH'; want=1; \
 	  case $$scenario in \
+	    changed) review=CHANGE_RAW=1; marker="raw image changed";; \
+	    hidden|split) review="REVIEW=$$scenario"; marker="Stopped: confirmation requires one terminal";; \
 	    cancel) answer='WRITE OTHER'; marker='cancelled';; \
 	    fixed) removable=off; marker='fixed disk refused';; \
 	    nonblank) marker='nonblank disk';; \
@@ -5030,22 +5153,2027 @@ test-media-writer: media-writer
 	    capacity) marker='wrong capacity or sector size';; \
 	    io) printf '[inject-error]\nevent = "write_aio"\nerrno = "5"\nonce = "off"\nimmediately = "on"\n' >fail.conf; disk="blkdebug:fail.conf:$$scenario.raw"; marker='body flush failed';; \
 	    pc99|pi5b) board=$$scenario; marker='Verified full disk SHA-256';want=0;; \
+	    control|diagnostic|keyboard) marker='Verified full disk SHA-256'; want=0;; \
 	  esac; \
-	  image="$$src/agentos-$$board.raw"; test -f "$$image"; \
-	  bytes=$$(stat -c %s "$$image"); test "$$bytes" -le 120000000; \
+	  if test -n "$$setup"; then image=$$src; bytes=$$size; \
+	  else image="$$src/agentos-$$board.raw"; test -f "$$image"; \
+	    bytes=$$(stat -c %s "$$image"); test "$$bytes" -le 120000000; fi; \
 	  if test "$$scenario" = capacity; then bytes=$$((bytes+512)); fi; \
 	  truncate -s "$$bytes" "$$scenario.raw"; \
 	  if test "$$scenario" = nonblank; then printf X | dd of="$$scenario.raw" bs=1 seek=$$((bytes-1)) conv=notrunc status=none; fi; \
 	  sha256sum "$$scenario.raw" >before; \
-	  cp "$$image" root/raw; sha256sum root/raw >root/sha; \
+	  if test -n "$$setup" && test "$$bytes" -gt 201327104; then \
+	    mkdir root/stage; head -c 133169152 "$$image" >root/raw; tail -c 16896 "$$image" >>root/raw; \
+	    review="FITTED_BYTES=$$bytes"; printf "%s\n" "$$pin" >root/sha; \
+	  else cp "$$image" root/raw; sha256sum root/raw >root/sha; fi; \
+	  if test -n "$$setup"; then test "$$(cut -c1-64 root/sha)" = "$$pin"; fi; \
 	  if test "$$scenario" = digest; then printf X | dd of=root/raw conv=notrunc status=none; fi; \
 	  (cd root && find . -print0 | cpio --null --quiet -o -H newc) >initrd; \
-	  (sleep 2; printf '%s\n' "$$answer") | /usr/bin/timeout -k 3 45 qemu-system-x86_64 \
-	    -enable-kvm -cpu host -m 1536 -no-reboot -display none -serial stdio -monitor none -nic none \
-	    -kernel "$$kernel" -initrd initrd -append 'console=ttyS0 rootfstype=ramfs quiet panic=1' \
+	  : >"$$scenario.log"; \
+	  (for tick in $$(seq 1 $$((deadline*10))); do \
+	    if grep -qF 'Kernel panic - not syncing:' "$$scenario.log"; then break; fi; \
+	    if grep -qF "Enter cancels. Type WRITE AOS-SCRATCH" "$$scenario.log"; then \
+	      if test "$$scenario" = changed && ! grep -qF "after target open" "$$scenario.log"; then sleep 0.1; continue; fi; \
+	      printf "%s\n" "$$answer"; break; \
+	    fi; \
+	    if grep -qF "writer-exit=" "$$scenario.log"; then break; fi; \
+	    sleep 0.1; \
+	  done) | /usr/bin/timeout -k 3 "$$deadline" qemu-system-x86_64 \
+	    -enable-kvm -cpu host -m "$$writer_ram" -no-reboot -display none -serial stdio -monitor none -nic none \
+	    -kernel "$$kernel" -initrd initrd -append "console=ttyS0 rootfstype=ramfs quiet panic=1 $$review" \
 	    -device qemu-xhci -drive if=none,id=target,file="$$disk",format=raw,werror=report \
 	    -device usb-storage,drive=target,serial=AOS-SCRATCH,removable=$$removable >"$$scenario.log" 2>&1; \
 	  grep -F "$$marker" "$$scenario.log";grep -F "writer-exit=$$want" "$$scenario.log"; \
 	  if test $$want = 0; then cmp "$$image" "$$scenario.raw"; else sha256sum -c before; fi; \
 	  printf '{"scenario":"%s","passed":true}\n' "$$scenario" >>results.jsonl; \
+	done; \
+	if test -n "$$setup"; then rm -f root/raw; fi; \
+	for scenario in $$reads; do \
+	  board=pc99; serial=AOS-SCRATCH; removable=on; extra=; want=1; \
+	  test "$$scenario" != pi5b || board=pi5b; \
+	  if test -n "$$setup"; then board=$$setup; extra=INSPECT_FIRST=1; sha=$$pin; \
+	  else sha=$$(sha256sum "$$src/agentos-$$board.raw" | cut -d' ' -f1); fi; \
+	  disk="$$board.raw"; bytes=$$(stat -c %s "$$disk"); \
+	  case $$scenario in \
+	    pc99|pi5b|control|diagnostic|keyboard) want=0; marker='Verified read-only /dev/sda USB AOS-SCRATCH seq ';; \
+	    serial) serial=OTHER; marker='wrong USB serial';; \
+	    stale) extra=STALE=1; marker='disk changed since listing';; \
+	    wrong-size) bytes=$$((bytes+512)); marker='wrong capacity';; \
+	    fixed) removable=off; marker='fixed disk refused';; \
+	    damaged) cp --reflink=auto "$$disk" damaged.raw; disk=damaged.raw; \
+	      printf X | dd of="$$disk" bs=1 seek=$$((bytes-1)) conv=notrunc status=none; \
+	      test "$$(sha256sum "$$disk" | cut -d' ' -f1)" != "$$sha"; marker='SHA-256 mismatch';; \
+	  esac; \
+	  sha256sum "$$disk" >before; printf '%s\n' "$$sha" >root/sha; \
+	  (cd root && find . -print0 | cpio --null --quiet -o -H newc) >initrd; \
+	  log="readback-$$scenario.log"; \
+	  /usr/bin/timeout -k 3 "$$deadline" qemu-system-x86_64 \
+	    -enable-kvm -cpu host -m 1536 -no-reboot -display none -serial stdio -monitor none -nic none \
+	    -kernel "$$kernel" -initrd initrd -append "console=ttyS0 rootfstype=ramfs quiet panic=1 CHECK_BYTES=$$bytes $$extra" \
+	    -device qemu-xhci -drive if=none,id=target,file="$$disk",format=raw,readonly=on \
+	    -device usb-storage,drive=target,serial=$$serial,removable=$$removable >"$$log" 2>&1; \
+	  grep -F "$$marker" "$$log"; grep -F "writer-exit=$$want" "$$log"; \
+	  if test -n "$$setup"; then grep -F "/dev/sda  $$bytes bytes  USB AOS-SCRATCH" "$$log" | grep -F 'read-only'; fi; \
+	  if test $$want = 0; then grep -F " bytes $$bytes SHA-256 $$sha" "$$log"; \
+	  else ! grep -qF 'Verified read-only' "$$log" || exit 1; fi; \
+	  sha256sum -c before; \
+	  printf '{"scenario":"readback-%s","passed":true}\n' "$$scenario" >>results.jsonl; \
+	done; \
+	if test "$$setup" = keyboard; then \
+	  make -C "$(CURDIR)" GUEST_OS=none TRANSFER_SETUP_BYTES="$$size" KEYBOARD_USB_RAW="$$lab/keyboard.raw" \
+	    MGMT_RESULT="$$lab/write" test-installer-usb-targets; \
+	  jq -e --slurpfile image setup.json '.passed and .scratch_removed and .physical==false and .setup==$$image[0].setup and .pc99==$$image[0].pc99 and .pi5b==$$image[0].pi5b' write/result.json; \
+	  printf '%s\n' '{"scenario":"keyboard-install","passed":true}' >>results.jsonl; \
+	elif test -n "$$setup"; then \
+	  debug=test-pi-control-debug; control=true; \
+	  if test "$$setup" = diagnostic; then debug=test-installer-fitted-debug; control=false; fi; \
+	  if test -n "$$install"; then \
+	    make -C "$(CURDIR)" GUEST_OS=none SSH_SETUP_RAW="$$lab/$$setup.raw" SETUP_BYTES="$$size" \
+	      MGMT_RESULT="$$lab/write" "$$install"; \
+	    printf '{"scenario":"%s-install","passed":true}\n' "$$setup" >>results.jsonl; \
+	  fi; \
+	  make -C "$(CURDIR)" GUEST_OS=none SSH_SETUP_RAW="$$lab/$$setup.raw" SETUP_BYTES="$$size" \
+	    MGMT_RESULT="$$lab/debug" "$$debug"; \
+	  jq -e --arg host "$$INSTALLER_HOST_SHA256" --arg pin "$$pin" --argjson control "$$control" \
+	    '.passed == true and .physical == false and .pi_uart_control == $$control and .writable_disks == 0 and .host_pub_sha256 == $$host and .installer_sha256 == $$pin' debug/result.json; \
+	  printf '{"scenario":"%s-debug","passed":true}\n' "$$setup" >>results.jsonl; \
+	fi
+
+.PHONY: test-management-usb
+test-management-usb:
+	@test -n "$$PAIR_INPUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	cargo test --locked --offline -p xtask --test management -- --exact enrollment_validation_and_failed_exec_race
+	/usr/bin/timeout -k 10 420 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb::usb_install --nocapture
+	@test -s "$$MGMT_RESULT/result.json" && test -s "$$MGMT_RESULT/cold.stdout"
+
+.PHONY: test-management-usb-full
+test-management-usb-full:
+	@test -n "$$PAIR_INPUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	cargo test --locked --offline -p xtask --test management -- --exact enrollment_validation_and_failed_exec_race
+	/usr/bin/timeout -k 10 3600 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb::usb_full --nocapture
+	@test -s "$$MGMT_RESULT/result.json" && test -s "$$MGMT_RESULT/cold.stdout"
+
+.PHONY: test-writer-archive
+test-writer-archive:
+	mkdir -p _build/tools
+	$(CC) -Wall -Wextra -Werror -O2 -UNDEBUG tools/media-writer/test-archive.c -o _build/tools/test-writer-archive -lcrypto -lzstd
+	/usr/bin/timeout -k 2 30 _build/tools/test-writer-archive
+
+test-management-usb-full: test-writer-archive
+
+# Local or private x86 UEFI installer. Never write a physical device or publish keys.
+.PHONY: installer-usb installer-usb-admission installer-usb-local installer-usb-admission-local installer-usb-primary-local installer-usb-pressure-local installer-usb-pi-control-local installer-usb-pi-control
+installer-usb installer-usb-admission installer-usb-local installer-usb-admission-local installer-usb-primary-local installer-usb-pressure-local installer-usb-pi-control-local installer-usb-pi-control:
+	@test -n "$$INSTALLER_OUT" && test ! -e "$$INSTALLER_OUT"
+	@if test -n "$(filter %-local,$@)"; then test -z "$${MGMT_PUB:-}"; else test -n "$$MGMT_PUB"; fi
+	MGMT_STAGE=$(if $(filter installer-usb,$@),usb-menu,$(patsubst installer-%,%,$@)) MGMT_OUT="$$INSTALLER_OUT" $(MAKE) -C tools/management image
+	@set -eu; umask 077; cfg="$$PWD/tools/management/menu.cfg"; cd "$$INSTALLER_OUT"; \
+	grub-mkstandalone $(if $(filter %-local,$@),--compress=no,) -O x86_64-efi --locales="" --themes="" --fonts="" \
+	  --modules="linux memdisk tar normal" -o BOOTX64.EFI "boot/grub/grub.cfg=$$cfg" linux initrd; \
+	truncate -s 128M installer.partial; \
+	sgdisk -n 1:2048:260095 -t 1:ef00 installer.partial; \
+	mkfs.fat -F32 -n AOSSETUP --offset=2048 installer.partial 129024; \
+	mmd -i installer.partial@@1048576 ::EFI ::EFI/BOOT; \
+	mcopy -i installer.partial@@1048576 BOOTX64.EFI ::EFI/BOOT/; \
+	sgdisk -v installer.partial; mv installer.partial installer.raw; \
+	sha256sum installer.raw $(if $(filter %-local,$@),,host.pub) >SHA256SUMS
+	@if test -n "$(filter installer-usb-admission-local installer-usb-primary-local installer-usb-pressure-local,$@)"; then \
+	  INSTALLER_SHA256=$$(cut -d" " -f1 "$$INSTALLER_OUT/SHA256SUMS") $(MAKE) GUEST_OS=none check-installer-admission-local; \
+	fi
+
+.PHONY: test-installer-local check-installer-local check-installer-admission-local installer-local-kit
+check-installer-local check-installer-admission-local:
+	@set -eu; manifest="$$PWD/tools/management/$(if $(filter check-installer-admission-local,$@),admission-local,local).files"; cd "$$INSTALLER_OUT"; \
+	for file in host.pub key.info; do test ! -e "$$file"; test ! -L "$$file"; done; \
+	for file in installer.raw BOOTX64.EFI initrd; do test -f "$$file"; test ! -L "$$file"; done; \
+	test "$$(sha256sum installer.raw | cut -c1-64)" = "$$INSTALLER_SHA256"; \
+	work=$$(mktemp -d); trap 'rm -f "$$work/efi" "$$work/files"; rmdir "$$work"' EXIT; \
+	mcopy -i installer.raw@@1048576 ::EFI/BOOT/BOOTX64.EFI "$$work/efi"; \
+	cmp BOOTX64.EFI "$$work/efi"; \
+	test "$$(head -c6 initrd)" = 070701; \
+	offset=$$(grep -aFbo "$$(head -c32 initrd)" "$$work/efi" | cut -d: -f1); \
+	cmp -n "$$(stat -c%s initrd)" -i "$$offset:0" "$$work/efi" initrd; \
+	cpio -it <initrd >"$$work/files"; LC_ALL=C sort "$$work/files" | cmp "$$manifest" -
+installer-local-kit: check-installer-local
+	cargo xtask qualify installer-local-kit
+
+test-installer-local: check-installer-local
+	@set -eu; cd "$$INSTALLER_OUT"; work=$$(mktemp -d); \
+	trap 'rm -f "$$work/info"; rmdir "$$work"' EXIT; \
+	for board in pc99 pi5b; do \
+	  case "$$board" in \
+	    pc99) pin=$$PC99_SHA256; bytes=$${PC99_BYTES-8000000000};; \
+	    pi5b) pin=$$PI5B_SHA256; bytes=$${PI5B_BYTES-16000000000};; \
+	  esac; \
+	  cpio -i --quiet --to-stdout "etc/$$board.info" <initrd >"$$work/info"; \
+	  printf '%s\t%s\n' "$$pin" "$$bytes" | cmp -s - "$$work/info" || \
+	    { echo "$$board installer digest or capacity differs from the requested QEMU target" >&2; exit 1; }; \
 	done
+	/usr/bin/timeout -k 10 $(if $(or $(PC99_BYTES),$(PI5B_BYTES)),4500,600) cargo test --locked --offline -p xtask --test management -- --ignored --exact local::keyboard --nocapture
+	@test -s "$$MGMT_RESULT/result.json" && test -s "$$MGMT_RESULT/verified-pi5b.png"
+
+.PHONY: test-installer-rejections
+test-installer-rejections:
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::reject_inputs --nocapture
+
+.PHONY: test-installer-replace
+test-installer-replace:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::replace --nocapture
+	@test -s "$$MGMT_RESULT/inventory" && test -s "$$MGMT_RESULT/refused"
+
+.PHONY: test-installer-usb
+test-installer-usb:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::boot --nocapture
+	@test -s "$$MGMT_RESULT/result.json" && test -s "$$MGMT_RESULT/selection"
+
+# No network, serial console or writable storage. Retain display evidence.
+.PHONY: test-installer-console test-installer-multiple-nics
+INSTALLER_TWO_NICS := -nic user,restrict=on,model=e1000 -nic user,restrict=on,model=e1000
+test-installer-console test-installer-multiple-nics:
+	@set -eu; umask 077; test -n "$$MGMT_RESULT"; mkdir "$$MGMT_RESULT"; \
+	test -f "$$INSTALLER_OUT/installer.raw" && test ! -L "$$INSTALLER_OUT/installer.raw"; \
+	cp "$$INSTALLER_OUT/installer.raw" "$$MGMT_RESULT/installer.raw"; \
+	cd "$$MGMT_RESULT"; trap 'rm -f installer.raw' EXIT; \
+	sha256sum installer.raw >SHA256SUMS; \
+	printf '%s\n' '{"passed":false}' >result.json; \
+	(sleep 20; echo 'screendump menu.png -f png'; sleep 1; echo 'sendkey 2'; sleep 1; echo 'sendkey ret'; sleep 1; \
+	  echo 'screendump selection.png -f png'; sleep 1; echo 'sendkey ret'; sleep 4; echo 'sendkey p'; sleep 1; echo 'sendkey ret') | \
+	/usr/bin/timeout -k 5 60 qemu-system-x86_64 -machine q35,accel=kvm -cpu host -m 1536 -bios /usr/share/ovmf/OVMF.fd -display none -no-reboot -device qemu-xhci -device usb-kbd -drive if=none,id=boot,file=installer.raw,format=raw,readonly=on -device usb-storage,drive=boot,bootindex=1,serial=AOS-SETUP,removable=on \
+	  $(if $(filter test-installer-multiple-nics,$@),$(INSTALLER_TWO_NICS),-nic none) -serial none -monitor stdio >monitor.log 2>&1; \
+	test -s menu.png && test -s selection.png; sha256sum -c SHA256SUMS; \
+	printf '%s\n' '{"passed":true,"screen_review_required":true}' >result.json
+
+serve-qemu-pair: export PAIR_RUNTIME_SECONDS := $(or $(PAIR_SECONDS),3600)
+.PHONY: test-pair-reviewed-shell
+test-pair-reviewed-shell:
+	/usr/bin/timeout -k 10 150 cargo test --locked --offline -p xtask --test pair_console -- --ignored --exact reviewed_shell --nocapture
+
+.PHONY: test-pair-console-resume
+test-pair-console-resume:
+	/usr/bin/timeout -k 10 400 cargo test --locked --offline -p xtask --test pair_console -- --ignored --exact resume --nocapture
+
+.PHONY: debug-qemu-pair pair-shell pair-shell-reviewed pair-status pair-console pair-console-next pair-stop
+debug-qemu-pair: export PAIR_DEBUG_SECONDS := $(or $(PAIR_SECONDS),120)
+debug-qemu-pair: boot-qemu-pair
+# The manifest refers to short-lived credentials in private manager scratch.
+pair-shell pair-shell-reviewed: private override PAIR_TIMEOUT :=
+pair-status pair-console pair-console-next pair-stop: private override PAIR_TIMEOUT := /usr/bin/timeout -k 2 15
+pair-shell pair-shell-reviewed pair-status pair-console pair-console-next pair-stop:
+	@cargo build -q --locked --offline -p xtask --bin agentos-ssh
+	@exec $(PAIR_TIMEOUT) _build/cargo/debug/agentos-ssh --pair "$${PAIR_STATE:?}" "$${PAIR_ROLE:?}" $(patsubst pair-%,%,$@)
+
+fence-qemu-pair: export AOS_PORT_AUDIT := 1
+fence-qemu-pair: export AOS_QUEUE_AUDIT := 1
+short-qemu-pair: export AOS_LATE_TX := 1
+.PHONY: serve-qemu-pair boot-qemu-pair check-qemu-pair fence-qemu-pair recover-qemu-pair finish-qemu-pair interrupt-qemu-pair short-qemu-pair
+serve-qemu-pair boot-qemu-pair check-qemu-pair fence-qemu-pair recover-qemu-pair finish-qemu-pair interrupt-qemu-pair short-qemu-pair:
+	@test -n "$$PAIR_STATE"
+	@set -eu; umask 077; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	limit=600; case "$@" in serve-qemu-pair) scenario=serve; limit=87000 ;; short-qemu-pair) scenario=short_progress ;; finish-qemu-pair) scenario=finish ;; interrupt-qemu-pair) scenario=interrupt ;; boot-qemu-pair) scenario=boot ;; fence-qemu-pair) scenario=fence ;; recover-qemu-pair) scenario=recover ;; *) scenario=preflight ;; esac; \
+	env -u MGMT_ARM -u PC99_ADMIT_DISK -u USB_MODULE -u BOOT_RECEIPT -u BOOT_DISKS \
+	  /usr/bin/timeout -k 10 "$$limit" cargo test --locked --offline -p xtask --test management -- --ignored --exact saved::$$scenario --nocapture >"$$log" 2>&1 || { cat "$$log"; exit 1; }; \
+	cat "$$log"; grep -qF "test saved::$$scenario ... ok" "$$log"
+
+.PHONY: inspect-qemu-install-refusal test-qemu-install-refusal
+inspect-qemu-install-refusal:
+	@set -eu; test -n "$$PAIR_STATE"; umask 077; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	/usr/bin/timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact saved::progress::inspect_install --nocapture >"$$log" 2>&1 || { cat "$$log" >&2; exit 1; }; \
+	grep -qF 'test saved::progress::inspect_install ... ok' "$$log"; \
+	grep '^INSTALL_REFUSAL ' "$$log" | cut -d' ' -f2- | jq -ce 'select(.passed == false and .resumable == false and .fence_required)'
+
+test-qemu-install-refusal: export AOS_LATE_TX := 1
+test-qemu-install-refusal:
+	@test -n "$$PAIR_STATE" && test ! -e "$$PAIR_STATE"
+	@umask 077; rc=0; MGMT_RESULT="$$PAIR_STATE" /usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::short_install --nocapture || rc=$$?; test "$$rc" = 101
+	@$(MAKE) -s GUEST_OS=none inspect-qemu-install-refusal
+	@jq -e '.pause_us >= 480000' "$$PAIR_STATE/install-refusal.json"
+
+.PHONY: test-qemu-pair-media-profiles
+test-qemu-pair-media-profiles:
+	@set -eu; umask 077; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	/usr/bin/timeout -k 5 180 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::pair_media_profiles --nocapture >"$$log" 2>&1 || { cat "$$log"; exit 1; }; \
+	cat "$$log"; grep -qF 'test usb_boot::pair_media_profiles ... ok' "$$log"
+
+.PHONY: install-qemu-pair install-qemu-pair-local install-qemu-pair-media install-qemu-pair-console install-qemu-pair-rebuilt install-qemu-pair-source
+install-qemu-pair install-qemu-pair-local install-qemu-pair-media install-qemu-pair-console install-qemu-pair-rebuilt install-qemu-pair-source:
+	@test -n "$$PAIR_STATE" && test ! -e "$$PAIR_STATE"
+	umask 077; MGMT_RESULT="$$PAIR_STATE" /usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::persist$(if $(filter install-qemu-pair,$@),,_$(patsubst install-qemu-pair-%,%,$@)) --nocapture
+	@jq -e '.passed and .persistent_pair and .offline_history$(if $(filter %-local %-media %-console %-rebuilt %-source,$@), and .keyboard,)$(if $(filter %-media %-console %-rebuilt %-source,$@), and .received_media,)' "$$PAIR_STATE/result.json"
+	@test -s "$$PAIR_STATE/media/installed.raw" && test -s "$$PAIR_STATE/media/port.raw" && test -s "$$PAIR_STATE/media/port-boot.bin"
+
+.PHONY: test-usb-placement-uart test-usb-placement-uart-replay
+.PHONY: test-usb-placement-tx
+test-usb-placement-tx: export AOS_LATE_TX := 1
+test-usb-placement-tx: test-usb-placement
+	@test "$$(wc -c <"$$MGMT_RESULT/arm-runtime-restart/control.tx")" = 624
+
+test-usb-placement-uart: export AOS_LATE_UART := 1
+test-usb-placement-uart: test-usb-placement
+	$(MAKE) GUEST_OS=none test-usb-placement-uart-replay
+
+test-usb-placement-uart-replay:
+	@test -s "$$MGMT_RESULT/arm-runtime-restart/target.qemu"
+	/usr/bin/timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact reboot::uart::replay --nocapture
+
+.PHONY: test-usb-placement test-usb-placement-discard test-usb-placement-journal test-usb-placement-restart
+test-usb-placement test-usb-placement-discard test-usb-placement-journal test-usb-placement-restart:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::$(if $(filter test-usb-placement,$@),pair,$(patsubst test-usb-placement-%,%,$@)) --nocapture
+	@test -s "$$MGMT_RESULT/pc.json" && test -s "$$MGMT_RESULT/arm-runtime.json"
+	@if test "$@" = test-usb-placement-restart; then test -s "$$MGMT_RESULT/restart/inventory.json"; fi
+
+.PHONY: test-usb-placement-replay
+test-usb-placement-replay:
+	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --exact usb_boot::admission_history --nocapture
+	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --exact restart::replay --nocapture
+	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --exact reboot::queue::replay --nocapture
+
+.PHONY: test-installer-debug
+test-installer-debug:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::gateway --nocapture
+	@test -s "$$MGMT_RESULT/result.json" && test -s "$$MGMT_RESULT/capture"
+
+.PHONY: test-installer-debug-export
+test-installer-debug-export:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	@test -n "$$INSTALLER_OUT" && test -n "$$INSTALLER_SHA256" && test -n "$$INSTALLER_HOST_SHA256"
+	/usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::exported_gateway --nocapture
+	@test -s "$$MGMT_RESULT/result.json" && test -s "$$MGMT_RESULT/suffix"
+
+.PHONY: test-arm-port-audit
+test-arm-port-audit:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	AOS_PORT_AUDIT=1 /usr/bin/timeout -k 5 180 cargo test --locked --offline -p xtask --test management -- --ignored --exact reboot::port_audit --nocapture
+	@test -s "$$MGMT_RESULT/arm-runtime-restart/port-after.stats"
+
+.PHONY: test-usb-placement-fence
+test-usb-placement-fence:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	AOS_QUEUE_AUDIT=1 AOS_PORT_AUDIT=1 /usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::fence --nocapture
+	@test -s "$$MGMT_RESULT/arm-runtime-restart/target.exit" && test -s "$$MGMT_RESULT/restart/inventory.json"
+
+.PHONY: test-usb-placement-ip
+test-usb-placement-ip: export AOS_TEST_ADDRESS := 1
+test-usb-placement-ip: test-usb-placement
+	@test -s "$$MGMT_RESULT/addresses.json"
+
+.PHONY: test-usb-placement-ip-restart
+test-usb-placement-ip-restart: export AOS_TEST_ADDRESS := 1
+test-usb-placement-ip-restart: test-usb-placement-restart
+	@test -s "$$MGMT_RESULT/addresses.json" && test -s "$$MGMT_RESULT/restart/addresses.json"
+
+.PHONY: test-installer-debug-tap
+test-installer-debug-tap: export AOS_EXPORT_TAP := 1
+test-installer-debug-tap: test-installer-debug-export
+	@test -s "$$MGMT_RESULT/link.json"
+
+.PHONY: test-installer-enrolled-write
+test-installer-enrolled-write:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	@test -n "$$INSTALLER_OUT" && test -n "$$INSTALLER_SHA256" && test -n "$$INSTALLER_HOST_SHA256"
+	@test -n "$$PC99_SHA256" && test -n "$$PI5B_SHA256"
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::enrolled_write --nocapture
+	@test -s "$$MGMT_RESULT/link.json" && test -s "$$MGMT_RESULT/pi5b" && test -s "$$MGMT_RESULT/result.json"
+
+.PHONY: test-arm-uart-flags
+test-arm-uart-flags: export AOS_LATE_FLAGS := 1
+test-arm-uart-flags: export AOS_LATE_TX := 1
+test-arm-uart-flags: export AOS_QUEUE_AUDIT := 1
+test-arm-uart-flags: test-arm-port-audit
+	@test -s "$$MGMT_RESULT/arm-runtime-restart/flags.json"
+
+.PHONY: test-arm-stall test-arm-suspend
+test-arm-stall: export AOS_PAUSE_TRIAL := abrupt
+test-arm-suspend: export AOS_PAUSE_TRIAL := coordinated
+test-arm-stall test-arm-suspend: test-arm-uart-flags
+	@test -s "$$MGMT_RESULT/arm-runtime-restart/pause.json"
+
+.PHONY: test-arm-short
+test-arm-short:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 5 150 cargo test --locked --offline -p xtask --test management -- --ignored --exact short::refusal --nocapture
+	@test -s "$$MGMT_RESULT/result.json" && test -s "$$MGMT_RESULT/again"
+
+.PHONY: test-arm-short-discard
+test-arm-short-discard: export AOS_DROP_SHORT := 1
+test-arm-short-discard: test-arm-short
+	@test -s "$$MGMT_RESULT/inventory.json" && test ! -s "$$MGMT_RESULT/submit"
+
+.PHONY: installer-transfer verify-installer-transfer unpack-installer-transfer fit-installer-transfer test-installer-transfer
+installer-transfer: export INSTALLER_TRANSFER := 1
+installer-transfer: installer-local-kit
+
+ifeq ($(shell uname -s),Linux)
+.PHONY: test-installer-qmp
+test-host: test-installer-qmp
+test-installer-qmp:
+	cargo test --locked --offline -p xtask --test management -- --exact long_qmp_directory
+endif
+
+.PHONY: test-installer-written-targets test-installer-menu-targets test-installer-usb-targets
+verify-installer-transfer unpack-installer-transfer fit-installer-transfer test-installer-transfer test-installer-written-targets test-installer-menu-targets test-installer-usb-targets:
+	@set -eu; umask 077; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	case "$@" in \
+	  verify-*) scenario=verify_transfer ;; unpack-*) scenario=unpack_transfer ;; \
+	  fit-*) scenario=fit_setup::keyboard ;; \
+	  test-installer-written-targets) : "$${PI_READER:?}"; scenario=written_targets ;; \
+	  test-installer-menu-targets) : "$${PI_READER:?}" "$${BOOT_RECEIPT:?}"; scenario=menu_targets ;; \
+	  test-installer-usb-targets) : "$${PI_READER:?}" "$${BOOT_RECEIPT:?}" "$${KEYBOARD_USB_RAW:?}"; scenario=usb_targets ;; \
+	  test-installer-transfer) scenario=boot_transfer ;; \
+	esac; \
+	case "$@" in fit-*|test-*) test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT" || exit 2 ;; esac; \
+	/usr/bin/timeout -k 10 4500 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::$$scenario --nocapture >"$$log" 2>&1 || { cat "$$log"; exit 1; }; \
+	cat "$$log"; grep -qF "test local::$$scenario ... ok" "$$log"
+
+.PHONY: fit-installer-ssh
+fit-installer-ssh:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT" && test -n "$$SSH_SETUP_RAW"
+	@set -eu; umask 077; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	/usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::ssh_fit::rotate --nocapture >"$$log" 2>&1 || { cat "$$log"; exit 1; }; \
+	cat "$$log"; grep -qF 'test usb_boot::ssh_fit::rotate ... ok' "$$log"
+
+.PHONY: test-installer-fitted-write
+test-installer-fitted-write: export SSH_RECHECK_FIT := 1
+test-installer-fitted-write: test-installer-enrolled-write
+	@grep -Fx -- "$$SSH_SETUP_SHA256  installer.raw" "$$MGMT_RESULT/SHA256SUMS"
+
+.PHONY: test-installer-fitted-debug
+test-installer-fitted-debug: export SSH_RECHECK_FIT := 1
+test-installer-fitted-debug: test-installer-debug-export
+	@jq -e --arg pin "$$SSH_SETUP_SHA256" '.passed and .installer_sha256 == $$pin and .writable_disks == 0' "$$MGMT_RESULT/result.json"
+
+.PHONY: test-installer-dual-console
+test-installer-dual-console:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 300 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::dual_console::paired --nocapture
+	@jq -e '.passed and .arm_bytes > 0 and .pc_bytes > 0 and .survivor_bytes > 0' "$$MGMT_RESULT/result.json"
+
+.PHONY: test-installer-no-com
+test-installer-no-com: export SSH_RECHECK_FIT := 1
+test-installer-no-com:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::no_com_write --nocapture
+	@test -s "$$MGMT_RESULT/ports" && test -s "$$MGMT_RESULT/usb" && test -s "$$MGMT_RESULT/link.json" && test ! -e "$$MGMT_RESULT/serial"
+	@grep -Fx -- "$$SSH_SETUP_SHA256  installer.raw" "$$MGMT_RESULT/SHA256SUMS"
+	@jq -e '.passed and .direct and (.physical == false)' "$$MGMT_RESULT/result.json"
+	@test -s "$$MGMT_RESULT/pc.ppm" && test -s "$$MGMT_RESULT/display.json"
+
+.PHONY: test-installer-com-control
+test-installer-com-control: export SSH_RECHECK_FIT := 1
+test-installer-com-control:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 300 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::com_control --nocapture
+	@jq -e --arg pin "$$SSH_SETUP_SHA256" '.passed and .installer == $$pin and (.refusal | startswith("unexpected UART: 0: uart:16550A "))' "$$MGMT_RESULT/result.json"
+
+.PHONY: test-installer-stay test-installer-combined
+test-installer-stay test-installer-combined: export SSH_RECHECK_FIT := 1
+test-installer-stay test-installer-combined:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::stay::$(if $(filter test-installer-combined,$@),combined,installed) --nocapture
+	@grep -Fx -- "$$SSH_SETUP_SHA256  installer.raw" "$$MGMT_RESULT/SHA256SUMS"
+	@$(MAKE) GUEST_OS=none $(if $(filter test-installer-combined,$@),check-installer-combined,check-installer-stay)
+
+.PHONY: check-installer-stay
+check-installer-stay:
+	@test -n "$$MGMT_RESULT"
+	@cd "$$MGMT_RESULT" && jq -es '.[0].passed and .[0].direct and .[1].released and .[1].root_before_after and .[1].revoked_new_login and .[1].manager == .[2].boot and .[1].collector != .[1].manager and .[0].disks.pc99.sha256 == .[4].pc_sha256 and .[4].bars == 64 and (.[3]|length)==2 and (.[1].collector as $$id | all(.[3][]; .received.boot_id == $$id and .sent.ppm_sha256 == .received.ppm_sha256)) and .[3][0].sent.packet_sha256 != .[3][1].sent.packet_sha256' result.json observer.json link.json frames.json display.json
+	@/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::stay::replay
+
+.PHONY: check-installer-combined
+check-installer-combined: check-installer-stay
+	@/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::stay::arm_archive
+
+.PHONY: inventory-installer-transfer inventory-rebuilt-transfer inventory-terminal-transfer inventory-writer-transfer inventory-fitted-transfer
+inventory-installer-transfer inventory-rebuilt-transfer inventory-terminal-transfer inventory-writer-transfer inventory-fitted-transfer:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	@/usr/bin/timeout -k 10 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::inventory::$(patsubst installer,standard,$(word 2,$(subst -, ,$@))) --nocapture
+	@jq -e '.passed == true and .embedded_match == true and .physical == false' "$$MGMT_RESULT/result.json"
+
+.PHONY: fetch-installer-sources verify-installer-sources unpack-installer-sources export-installer-notices
+fetch-installer-sources verify-installer-sources unpack-installer-sources export-installer-notices:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	@/usr/bin/timeout -k 10 3600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::sources::$(if $(filter export-installer-notices,$@),notices,$(firstword $(subst -, ,$@))) --nocapture
+	@jq -e '.passed == true and (.packages|length)==9 and (.files|length)==35' "$$MGMT_RESULT/result.json"
+	@if test "$@" = export-installer-notices; then cd "$$MGMT_RESULT/notices" && sha256sum --strict -c SHA256SUMS; fi
+
+.PHONY: export-pi-notices
+export-pi-notices:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	timeout -k 10 180 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::pi_notices::standard --nocapture
+	@jq -e '.passed and .notice_files==39 and (.sdk_inputs|length)==6 and (.distribution_review_complete==false)' "$$MGMT_RESULT/result.json"
+	@cd "$$MGMT_RESULT/notices" && sha256sum --strict -c SHA256SUMS
+
+# Private offline Pi build inputs. Keep the SDK, firmware and sources
+# outside release assets. Publish only into a fresh output directory.
+.PHONY: export-pi-sources
+export-pi-sources:
+	@set -eu; umask 077; : "$${ARM_INPUTS:?set ARM_INPUTS}" "$${PI_SOURCE_OUT:?set PI_SOURCE_OUT}"; \
+	mkdir -- "$$PI_SOURCE_OUT"; dest=$$(realpath "$$PI_SOURCE_OUT"); \
+	stage=$$(mktemp -d); trap 'rm -rf "$$stage"' EXIT; \
+	mkdir -p "$$stage/inputs/fw"; \
+	cp --parents LICENSE boards/rpi5/admission.c boards/rpi5/admission.caps \
+		boards/rpi5/admission.mk boards/rpi5/admission.system boards/rpi5/config.txt \
+		boards/rpi5/inputs.sha256 boards/rpi5/media.mk boards/rpi5/rebuild.sha256 \
+		kernel/agentos-root-task/include/contracts/arm_admission.h "$$stage"; \
+	cp boards/rpi5/rebuild.mk "$$stage/Makefile"; \
+	for name in sdk.tar.gz boot.tar.gz fw/LICENCE.broadcom fw/bcm2712-rpi-5-b.dtb fw/fixup4.dat fw/start4.elf; do \
+		src="$$ARM_INPUTS/$$name"; test -f "$$src" && test ! -L "$$src"; \
+		/usr/bin/timeout 60 cp -- "$$src" "$$stage/inputs/$$name"; \
+	done; \
+	cd "$$stage"; export LC_ALL=C; \
+	sha256sum LICENSE Makefile boards/rpi5/* kernel/agentos-root-task/include/contracts/arm_admission.h >sources.sha256; \
+	sha256sum --strict -c sources.sha256; (cd inputs && sha256sum --strict -c ../boards/rpi5/inputs.sha256); \
+	tar --format=gnu --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go= --mtime=@1720396800 -cf "$$dest/kit.partial" .; \
+	cd "$$dest"; mv kit.partial pi-sources.tar; sha256sum pi-sources.tar >SHA256SUMS; cat SHA256SUMS
+
+# PC99 desktop survivor profile, development key only. Export the tested
+# commit instead of copying ignored build products or local signing keys.
+.PHONY: export-pc-sources
+export-pc-sources: SHELL := /bin/bash
+export-pc-sources:
+	@set -euo pipefail; umask 077; export LC_ALL=C; : "$${PC_SOURCE_OUT:?set PC_SOURCE_OUT}" "$${SEL4_SDK:?set SEL4_SDK}"; \
+	mkdir -- "$$PC_SOURCE_OUT"; dest=$$(realpath "$$PC_SOURCE_OUT"); \
+	stage=$$(mktemp -d); trap 'rm -rf "$$stage"' EXIT; \
+	mkdir "$$stage/src"; \
+	git archive -o "$$stage/src.tar" b5e3354c54a7556e016f0b9f215deb931fbbc0a8 -- . ':!docs' ':!vendor'; \
+	tar xf "$$stage/src.tar" -C "$$stage/src"; rm "$$stage/src.tar"; \
+	cp boards/installer/pc-rebuild.lock "$$stage/src/Cargo.lock"; cp -a "$$SEL4_SDK" "$$stage/sdk"; \
+	cp boards/installer/pc-rebuild.mk "$$stage/Makefile"; cp boards/installer/pc-rebuild.sha256 "$$stage"; \
+	cd "$$stage"; test -z "$$(find sdk ! -type d ! -type f -print -quit)"; \
+	(cd sdk; find . -type f -print0 | sort -z | xargs -0 sha256sum) >sdk.sha256; \
+	echo '04e3786e33a84ffcf34770a04c9159b8334b5b5ccd73dcc3abc90b64d5420881  sdk.sha256' | sha256sum -c -; \
+	cd src; echo 'ef3c26021fc280c6f2f6cf62441c435749cf9122652402928a0e53f82a53fd10  Cargo.lock' | sha256sum -c -; \
+	cargo vendor --locked --offline --versioned-dirs ../crates >/dev/null; \
+	printf '\n%s\n' '[source.crates-io]' 'replace-with = "vendored-sources"' '[source.vendored-sources]' 'directory = "../crates"' >>.cargo/config.toml; \
+	cd ..; test -z "$$(find . ! -type d ! -type f -print -quit)"; \
+	find . -type f -print0 | sort -z | xargs -0 sha256sum >"$$dest/inputs"; mv "$$dest/inputs" inputs.sha256; \
+	tar --format=gnu --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go= --mtime=@1720396800 -cf "$$dest/kit.tar" .; \
+	cd "$$dest"; zstd -q -T1 -3 --rm kit.tar -o pc-sources.tar.zst; sha256sum pc-sources.tar.zst >SHA256SUMS; cat SHA256SUMS
+
+.PHONY: test-rebuilt-pc-usb
+test-rebuilt-pc-usb:
+	@set -eu; : "$${MGMT_RESULT:?set MGMT_RESULT}" "$${PC_REBUILT:?set PC_REBUILT}"; test ! -e "$$MGMT_RESULT"
+	@/usr/bin/timeout -k 10 240 cargo test --locked --offline -p xtask --test management -- --ignored --exact display::rebuilt_usb --nocapture
+	@jq -e '.passed == true and .physical == false' "$$MGMT_RESULT/result.json"
+
+.PHONY: qualification-trace-group37-replay qualification-trace-group37-screen test-trace-group37
+qualification-trace-group37-screen: export GROUP37_SCREEN := 1
+qualification-trace-group37-replay qualification-trace-group37-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-group37
+qualification-trace-group37-replay qualification-trace-group37-screen: BATCH_REPLAY := budget::residency::admission::release::group37::rotation
+qualification-trace-group37-replay qualification-trace-group37-screen: test-trace-group37
+
+test-trace-group37: test-trace-serial37 test-trace-group
+	@set -eu; dir=docs/qualification/dec31; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	gzip -dc "$$dir/trace-serial37/trial.patch.gz" "$$dir/trace-group/trial.patch.gz" >"$$work/expected"; \
+	gzip -dc "$$dir/trace-group37/trial.patch.gz" >"$$work/joint"; \
+	cmp "$$work/expected" "$$work/joint"; echo "PASS: exact scheduling and collector patches"
+
+.PHONY: qualification-trace-frame-group-replay qualification-trace-frame-group-screen test-trace-frame-group
+qualification-trace-frame-group-screen: export FRAME_GROUP_SCREEN := 1
+qualification-trace-frame-group-replay qualification-trace-frame-group-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-frame-group
+qualification-trace-frame-group-replay qualification-trace-frame-group-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::rotation
+qualification-trace-frame-group-replay qualification-trace-frame-group-screen: test-trace-frame-group
+
+test-trace-frame-group: test-trace-group
+	@set -eu; dir=docs/qualification/dec31; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	for variant in trial fault dirty; do \
+		gzip -dc "$$dir/trace-status-frame/$$variant.patch.gz" "$$dir/trace-group/trial.patch.gz" >"$$work/expected"; \
+		gzip -dc "$$dir/trace-frame-group/$$variant.patch.gz" >"$$work/joint"; \
+		cmp "$$work/expected" "$$work/joint"; \
+	done; echo "PASS: exact STATUS frame and grouped collector patches"
+
+.PHONY: qualification-trace-frame-phases-live qualification-trace-fifo-slices-live
+qualification-trace-fifo-slices-live: test-trace-fifo25 test-trace-fifo32
+qualification-trace-frame-phases-live qualification-trace-fifo-slices-live qualification-trace-fifo-drain-live: test-trace-frame-group
+	@set -eu; umask 077; test -n "$(TRACE_FRAME_LAB)" && test -n "$(SCHED_WORK)" || exit 2; \
+	src="$(CURDIR)/docs/qualification/dec31"; profile=frame-phases; runs="joint-1 frame-1 frame-2 joint-2 joint-3 frame-3 restored"; \
+	if test "$@" = qualification-trace-fifo-slices-live; then src="$(CURDIR)/docs/qualification/jan02"; profile=fifo32; runs="fifo32-1 fifo25-1 fifo25-2 fifo32-2 fifo32-3 fifo25-3 restored"; fi; \
+	if test "$@" = qualification-trace-fifo-drain-live; then src="$(CURDIR)/docs/qualification/jan02"; profile=fifo-drain; runs="fifohalf-1 fifo25-1 fifo25-2 fifohalf-2 fifohalf-3 fifo25-3 restored"; fi; \
+	out=$$(realpath -m "$(SCHED_WORK)"); \
+	cd "$(TRACE_FRAME_LAB)"; exec 9<.; flock -n 9; \
+	test "$$(pwd -P)" = "$$(git rev-parse --show-toplevel)"; \
+	test "$$(git rev-parse HEAD)" = "$$(cat "$$src/trace-$$profile/base")"; \
+	mkdir "$$out"; mkdir "$$out/paired"; applied=; \
+	restore() { if test -n "$$applied"; then git apply -R "$$applied" || exit 2; applied=; fi; }; \
+	trap restore EXIT; trap 'exit 130' INT TERM HUP; \
+	unset SCHED_WORK MAKEFLAGS MAKELEVEL MFLAGS MAKEOVERRIDES; \
+	for n in $$runs; do \
+		test -z "$$(git status --porcelain)"; target=test-trace-slices; \
+		case "$$n" in fifo*) v=$${n%-*};; joint-*) v=frame-group;; frame-*) v=status-frame;; restored) v=; target=test-trace-paired;; esac; \
+		if test -n "$$v"; then \
+			patch="$$src/trace-$$v/trial.patch.gz"; if test "$$profile" = fifo-drain; then patch="$$src/trace-fifo-drain/$$v.patch.gz"; fi; \
+			gzip -dc "$$patch" >"$$out/$$v.patch"; \
+			git apply "$$out/$$v.patch"; applied="$$out/$$v.patch"; \
+		fi; \
+		echo "$$n $$(date -u +%FT%TZ)" | tee -a "$$out/order"; f="$$out/paired/$$n"; rc=0; \
+		timeout -k 10 580 make -j4 "$$target" QEMU_TEST_TIMEOUT=300 >"$$f.log" 2>&1 || rc=$$?; \
+		restore; echo "$$rc" >"$$f.rc"; gzip -n "$$f.log"; \
+		test -z "$$(git status --porcelain)"; test "$$rc" = 0; \
+		sha256sum _build/qemu_virt_aarch64/agentos.img >"$$f.sha256"; \
+		sha256sum _build/qemu_virt_aarch64/child_spawn_parent.elf _build/qemu_virt_aarch64/log_drain.elf _build/qemu_virt_aarch64/serial_pd.elf >"$$f.elf"; \
+	done
+
+.PHONY: qualification-trace-fifo-slices-replay
+qualification-trace-fifo-slices-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan02/trace-fifo-slices
+qualification-trace-fifo-slices-replay: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::fifo_slices_rotation
+qualification-trace-fifo-slices-replay: test-trace-fifo25 test-trace-fifo32
+
+.PHONY: qualification-trace-frame-phases-replay
+qualification-trace-frame-phases-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/dec31/trace-frame-phases
+qualification-trace-frame-phases-replay: BATCH_REPLAY := budget::residency::admission::release::frame_group::phases::rotation
+qualification-trace-frame-phases-replay: test-trace-frame-group
+
+override FRAME_TRIAL_DATE := jan01
+.PHONY: qualification-trace-fifo32-tail
+qualification-trace-fifo32-tail: test-trace-fifo32
+qualification-trace-fifo28-live qualification-trace-fifo3-live qualification-trace-fifohalf-live qualification-trace-fifo32-tail qualification-trace-fifo32-live qualification-trace-fifo25-live qualification-trace-rq20-live: private override FRAME_TRIAL_DATE := jan02
+.PHONY: qualification-trace-fifo32-live qualification-trace-fifo28-live qualification-trace-fifo3-live qualification-trace-fifohalf-live qualification-trace-fifo25-live qualification-trace-rq20-live qualification-trace-serial32-live qualification-trace-midcarry-live qualification-trace-midfifo-live qualification-trace-serial17-live qualification-trace-frame-period-live qualification-trace-frame-flip-live qualification-trace-frame-five-live qualification-trace-trio-live qualification-trace-fifo16-live qualification-trace-serial-seven-live qualification-trace-serial-half-live qualification-trace-requester-half-live qualification-trace-batch-register-live qualification-trace-batch-register-rx-live qualification-trace-frame-mid-live qualification-trace-all25-live
+qualification-trace-fifo28-live qualification-trace-fifo3-live qualification-trace-fifohalf-live qualification-trace-fifo32-tail qualification-trace-fifo32-live qualification-trace-fifo25-live qualification-trace-rq20-live qualification-trace-serial32-live qualification-trace-midcarry-live qualification-trace-midfifo-live qualification-trace-serial17-live qualification-trace-all25-live qualification-trace-frame-mid-live qualification-trace-batch-register-rx-live qualification-trace-batch-register-live qualification-trace-requester-half-live qualification-trace-serial-half-live qualification-trace-serial-seven-live qualification-trace-fifo16-live qualification-trace-trio-live qualification-trace-frame-five-live qualification-trace-frame-flip-live qualification-trace-frame-period-live: test-trace-frame-group
+	@set -eu; umask 077; test -n "$(TRACE_FRAME_LAB)" && test -n "$(SCHED_WORK)" || exit 2; \
+	src="$(CURDIR)/docs/qualification/dec31"; out=$$(realpath -m "$(SCHED_WORK)"); \
+	cd "$(TRACE_FRAME_LAB)"; exec 9<.; flock -n 9; \
+	test "$$(pwd -P)" = "$$(git rev-parse --show-toplevel)"; \
+	test "$$(git rev-parse HEAD)" = "$$(cat "$$src/../$(FRAME_TRIAL_DATE)/$(patsubst qualification-%-live,%,$(subst -tail,-live,$(subst -rx-live,-live,$@)))/base")"; \
+	mkdir "$$out"; mkdir "$$out/paired"; applied=; \
+	restore() { if test -n "$$applied"; then git apply -R "$$applied" || exit 2; applied=; fi; }; \
+	trap restore EXIT; trap 'exit 130' INT TERM HUP; \
+	unset SCHED_WORK MAKEFLAGS MAKELEVEL MFLAGS MAKEOVERRIDES; \
+	runs="serial20-1 framegroup-1 deepgroup-1 framegroup-2 deepgroup-2 serial20-2 deepgroup-3 serial20-3 framegroup-3 rx restored"; \
+	if test "$@" = qualification-trace-frame-flip-live; then runs="normal-1 flip-1 flip-2 normal-2 normal-3 flip-3 restored"; fi; \
+	if test "$@" = qualification-trace-frame-five-live; then runs="five-1 framegroup-1 framegroup-2 five-2 five-3 framegroup-3 rx restored"; fi; \
+	if test "$@" = qualification-trace-frame-mid-live; then runs="mid-1 framegroup-1 framegroup-2 mid-2 mid-3 framegroup-3 rx restored"; fi; \
+	series="$(patsubst qualification-trace-%-live,%,$@)"; mid_trial=; \
+	if test "$@" = qualification-trace-fifo32-tail; then series=fifo32; fi; \
+	case "$$series" in fifohalf|fifo28|fifo3) mid_trial=$$series; runs="$$series-1 fifo25-1 fifo25-2 $$series-2 $$series-3 fifo25-3 rx restored";; esac; \
+	case "$$series" in serial17|serial32|fifo25|fifo32|rq20|midcarry|midfifo|all25) \
+		mid_trial=$$series; runs="$$series-1 mid-1 mid-2 $$series-2 $$series-3 mid-3 rx restored";; esac; \
+	if test "$@" = qualification-trace-fifo32-tail; then runs="mid-3 rx restored"; fi; \
+	if test "$@" = qualification-trace-trio-live; then runs="trio-1 five-1 five-2 trio-2 trio-3 five-3 rx restored"; fi; \
+	if test "$@" = qualification-trace-serial-seven-live; then runs="seven-1 five-1 five-2 seven-2 seven-3 five-3 rx restored"; fi; \
+	if test "$@" = qualification-trace-serial-half-live; then runs="half-1 five-1 five-2 half-2 half-3 five-3 rx restored"; fi; \
+	if test "$@" = qualification-trace-requester-half-live; then runs="rqhalf-1 five-1 five-2 rqhalf-2 rqhalf-3 five-3 rx restored"; fi; \
+	if test "$@" = qualification-trace-batch-register-live; then runs="regbatch-1 five-1 five-2 regbatch-2 regbatch-3 five-3 rx restored"; fi; \
+	if test "$@" = qualification-trace-batch-register-rx-live; then runs="rx restored"; fi; \
+	if test "$@" = qualification-trace-fifo16-live; then runs="fifo16-1 trio-1 trio-2 fifo16-2 fifo16-3 trio-3 rx restored"; fi; \
+	for n in $$runs; do \
+		test -z "$$(git status --porcelain)"; target=test-trace-paired; \
+		case "$$n" in "$$mid_trial"-*) v=$$mid_trial;; fifo25-*) v=fifo25;; mid-*) v=mid;; regbatch-*) v=regbatch;; rqhalf-*) v=rqhalf;; half-*) v=half;; seven-*) v=seven;; fifo16-*) v=fifo16;; trio-*) v=trio;; five-*) v=five;; flip-*) v=flip;; normal-*) v=serial20;; framegroup-*) v=frame-group;; deepgroup-*) v=deep-group;; serial20-*) v=serial20;; rx) v=serial20; target=test-serial-rx-pressure;; restored) v=;; esac; \
+		if test "$@" = qualification-trace-frame-five-live && test "$$n" = rx; then v=five; fi; \
+		if test "$@" = qualification-trace-frame-mid-live && test "$$n" = rx; then v=mid; fi; \
+		if test -n "$$mid_trial" && test "$$n" = rx; then v=$$mid_trial; fi; \
+		if test "$@" = qualification-trace-trio-live && test "$$n" = rx; then v=trio; fi; \
+		if test "$@" = qualification-trace-requester-half-live && test "$$n" = rx; then v=rqhalf; fi; \
+		if test "$@" = qualification-trace-batch-register-live && test "$$n" = rx; then v=regbatch; fi; \
+		if test "$@" = qualification-trace-batch-register-rx-live && test "$$n" = rx; then v=regbatch; fi; \
+	if test "$@" = qualification-trace-serial-seven-live && test "$$n" = rx; then v=seven; fi; \
+	if test "$@" = qualification-trace-serial-half-live && test "$$n" = rx; then v=half; fi; \
+		if test "$@" = qualification-trace-fifo16-live && test "$$n" = rx; then v=fifo16; fi; \
+		if test -n "$$v"; then \
+			archive="$$src/trace-$$v/trial.patch.gz"; if test "$$v" = flip; then archive="$$src/../jan01/trace-frame-flip/flip.patch.gz"; fi; \
+			if test "$$v" = five; then archive="$$src/../jan01/trace-frame-five/trial.patch.gz"; fi; \
+			if test "$$v" = mid; then archive="$$src/../jan01/trace-frame-mid/trial.patch.gz"; fi; \
+			if test "$$v" = "$$mid_trial" || test "$$v" = fifo25; then archive="$$src/../$(FRAME_TRIAL_DATE)/trace-$$v/trial.patch.gz"; fi; \
+			if test "$$v" = trio; then archive="$$src/../jan01/trace-trio/trial.patch.gz"; fi; \
+			if test "$$v" = rqhalf; then archive="$$src/../jan01/trace-requester-half/trial.patch.gz"; fi; \
+			if test "$$v" = regbatch; then archive="$$src/../jan01/trace-batch-register/trial.patch.gz"; fi; \
+		if test "$$v" = seven; then archive="$$src/../jan01/trace-serial-seven/trial.patch.gz"; fi; \
+		if test "$$v" = half; then archive="$$src/../jan01/trace-serial-half/trial.patch.gz"; fi; \
+			if test "$$v" = fifo16; then archive="$$src/../jan01/trace-fifo16/trial.patch.gz"; fi; \
+			gzip -dc "$$archive" >"$$out/$$v.patch"; \
+			case "$$v" in deep-group|serial20) gzip -dc "$$src/trace-status-frame/trial.patch.gz" >>"$$out/$$v.patch";; esac; \
+			if test "$$v" = regbatch && test "$$n" = rx; then sed -i "s/lab compact batch parity/probe compact batch parity/g" "$$out/$$v.patch"; fi; \
+			git apply "$$out/$$v.patch"; applied="$$out/$$v.patch"; \
+		fi; \
+		echo "$$n $$(date -u +%FT%TZ)" | tee -a "$$out/order"; f="$$out/paired/$$n"; rc=0; \
+		/usr/bin/timeout -k 10 580 make -j4 "$$target" QEMU_TEST_TIMEOUT=300 >"$$f.log" 2>&1 || rc=$$?; \
+		restore; echo "$$rc" >"$$f.rc"; gzip -n "$$f.log"; \
+		test -z "$$(git status --porcelain)"; test "$$rc" = 0; \
+		sha256sum _build/qemu_virt_aarch64/agentos.img >"$$f.sha256"; \
+		sha256sum _build/qemu_virt_aarch64/child_spawn_parent.elf _build/qemu_virt_aarch64/log_drain.elf _build/qemu_virt_aarch64/serial_pd.elf >"$$f.elf"; \
+	done
+
+.PHONY: qualification-trace-frame-period-replay qualification-trace-frame-period-screen
+qualification-trace-frame-period-screen: export FRAME_PERIOD_SCREEN := 1
+qualification-trace-frame-period-replay qualification-trace-frame-period-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-frame-period
+qualification-trace-frame-period-replay qualification-trace-frame-period-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::period::rotation
+qualification-trace-frame-period-replay qualification-trace-frame-period-screen: test-trace-frame-group
+
+.PHONY: qualification-trace-frame-flip-replay
+qualification-trace-frame-flip-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-frame-flip
+qualification-trace-frame-flip-replay: BATCH_REPLAY := budget::residency::admission::release::frame_group::flip::rotation
+qualification-trace-frame-flip-replay: test-trace-frame-group
+
+.PHONY: qualification-trace-fold-live
+qualification-trace-fold-live: test-trace-fold
+	@set -eu; umask 077; test -n "$(TRACE_FRAME_LAB)" && test -n "$(SCHED_WORK)" || exit 2; \
+	src="$(CURDIR)/docs/qualification/jan01/trace-fold"; out=$$(realpath -m "$(SCHED_WORK)"); \
+	cd "$(TRACE_FRAME_LAB)"; exec 9<.; flock -n 9; \
+	test "$$(pwd -P)" = "$$(git rev-parse --show-toplevel)"; \
+	test "$$(git rev-parse HEAD)" = "$$(cat "$$src/base")"; \
+	mkdir "$$out"; mkdir "$$out/paired"; applied=; \
+	restore() { if test -n "$$applied"; then git apply -R "$$applied" || exit 2; applied=; fi; }; \
+	trap restore EXIT; trap 'exit 130' INT TERM HUP; \
+	unset SCHED_WORK MAKEFLAGS MAKELEVEL MFLAGS MAKEOVERRIDES; \
+	for n in fold-1 framegroup-1 framegroup-2 fold-2 fold-3 framegroup-3 rx fault dirty restored; do \
+		test -z "$$(git status --porcelain)"; target=test-trace-paired; expected=0; archive="$$src/trial.patch.gz"; \
+		case "$$n" in framegroup-*) archive="$$src/../../dec31/trace-frame-group/trial.patch.gz";; \
+		rx) target=test-serial-rx-pressure;; fault|dirty) archive="$$src/$$n.patch.gz"; expected=2;; restored) archive=;; esac; \
+		if test -n "$$archive"; then \
+			gzip -dc "$$archive" >"$$out/variant.patch"; \
+			git apply "$$out/variant.patch"; applied="$$out/variant.patch"; git apply -R --check "$$applied"; \
+		fi; \
+		echo "$$n $$(date -u +%FT%TZ)" | tee -a "$$out/order"; f="$$out/paired/$$n"; rc=0; \
+		/usr/bin/timeout -k 10 580 make -j4 "$$target" QEMU_TEST_TIMEOUT=300 >"$$f.log" 2>&1 || rc=$$?; \
+		restore; echo "$$rc" >"$$f.rc"; gzip -n "$$f.log"; \
+		test -z "$$(git status --porcelain)"; test "$$rc" = "$$expected"; \
+		sha256sum _build/qemu_virt_aarch64/agentos.img >"$$f.sha256"; \
+		sha256sum _build/qemu_virt_aarch64/child_spawn_parent.elf _build/qemu_virt_aarch64/log_drain.elf _build/qemu_virt_aarch64/serial_pd.elf >"$$f.elf"; \
+		if test "$$n" = fold-1; then llvm-objdump -d _build/qemu_virt_aarch64/child_spawn_parent.elf >"$$out/requester.asm"; fi; \
+	done
+
+.PHONY: test-trace-fold
+test-trace-fold: test-trace-frame-group
+	@set -eu; dir=docs/qualification/jan01/trace-fold; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	for n in trial fault dirty; do \
+		gzip -dc "$$dir/$$n.patch.gz" >"$$tmp/patch"; \
+		sed -n '/^+    const seL4_MessageInfo_t ok =/,/^+        mr\[4\]/s/^+//p' "$$tmp/patch" >"$$tmp/$$n"; \
+		cmp "$$tmp/trial" "$$tmp/$$n"; \
+	done; cp "$$tmp/trial" "$$tmp/fold.inc"; \
+	sed -n '/^struct seL4_MessageInfo {/,/^}$$/p' "$(SEL4_SDK)/board/qemu_virt_aarch64/release/include/sel4/shared_types_gen.h" >"$$tmp/info.inc"; \
+	$(CC) -O2 -Wall -Werror -std=c11 \
+		-iquote kernel/agentos-root-task/include -iquote "$$tmp" "$$dir/check.c" -o "$$tmp/check"; \
+	timeout 10 "$$tmp/check"
+
+.PHONY: qualification-trace-fold-replay qualification-trace-fold-screen
+qualification-trace-fold-screen: export TRACE_FOLD_SCREEN := 1
+qualification-trace-fold-replay qualification-trace-fold-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-fold
+qualification-trace-fold-replay qualification-trace-fold-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::fold::rotation
+qualification-trace-fold-replay qualification-trace-fold-screen: test-trace-fold
+
+.PHONY: qualification-trace-frame-five-replay qualification-trace-frame-five-screen
+qualification-trace-frame-five-screen: export FRAME_FIVE_SCREEN := 1
+qualification-trace-frame-five-replay qualification-trace-frame-five-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-frame-five
+qualification-trace-frame-five-replay qualification-trace-frame-five-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::rotation
+qualification-trace-frame-five-replay qualification-trace-frame-five-screen: test-trace-frame-group
+
+.PHONY: test-rebuilt-menu
+test-rebuilt-menu:
+	@test -n "$$PC_REBUILT" && test -n "$$PI_REBUILT"
+	/usr/bin/timeout -k 5 180 cargo test --locked --offline -p xtask --test rebuilt_menu -- --include-ignored
+
+.PHONY: export-local-installer-programs
+export-local-installer-programs:
+	@set -eu; umask 077; test -n "$$LOCAL_SOURCE_OUT"; mkdir -m 700 "$$LOCAL_SOURCE_OUT"; \
+	out=$$(realpath "$$LOCAL_SOURCE_OUT"); work=$$(mktemp -d "$$out/.build.XXXXXXXX"); trap 'rm -rf -- "$$work"' EXIT; \
+	tar --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=0644 --format=ustar \
+	  --transform='s|^boards/installer/local-rebuild.mk$$|Makefile|' \
+	  --transform='s|^boards/installer/local-rebuild.sha256$$|programs.sha256|' \
+	  -cf "$$work/setup-programs.tar" LICENSE tools/management/installer.c tools/media-writer/writer.c \
+	    boards/installer/local-rebuild.mk boards/installer/local-rebuild.sha256; \
+	tar -xf "$$work/setup-programs.tar" -C "$$work"; \
+	$(MAKE) -C "$$work" all; \
+	mv "$$work/setup-programs.tar" "$$out/"; \
+	cd "$$out"; sha256sum setup-programs.tar
+.PHONY: qualification-trace-trio-replay qualification-trace-trio-screen
+qualification-trace-trio-screen: export TRIO_SCREEN := 1
+qualification-trace-trio-replay qualification-trace-trio-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-trio
+qualification-trace-trio-replay qualification-trace-trio-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::trio::rotation
+qualification-trace-trio-replay qualification-trace-trio-screen: test-trace-frame-group
+
+.PHONY: test-trace-fifo16 qualification-trace-fifo16-replay qualification-trace-fifo16-screen
+.PHONY: test-trace-midfifo qualification-trace-midfifo-replay qualification-trace-midfifo-screen
+trace_fifo_sources := kernel/agentos-root-task/include/contracts/child_spawn_contract.h \
+  kernel/agentos-root-task/src/main.c services/log-drain/log_drain.c \
+  services/serial-mux/serial_pd.c tests/child-spawn/parent_pd.c \
+  tests/platform/test_serial_stall.c xtask/src/cmd_test.rs
+test-trace-fifo16: private FIFO_PAIR := trio fifo16
+test-trace-midfifo: private FIFO_PAIR := frame-mid midfifo
+test-trace-fifo25: private FIFO_PAIR := all25 fifo25
+test-trace-fifo32: private FIFO_PAIR := serial32 fifo32
+test-trace-fifo16 test-trace-midfifo test-trace-fifo25 test-trace-fifo32: test-trace-frame-group
+	@set -eu; umask 077; dir=docs/qualification/jan01; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	files='$(trace_fifo_sources)'; \
+	set -- $(FIFO_PAIR); for profile in "$$@"; do \
+		dst="$$work/$$profile"; mkdir "$$dst"; cp --parents $$files "$$dst"; \
+		day="$$dir"; if test "$$profile" = fifo25 || test "$$profile" = fifo32; then day="$$dir/../jan02"; fi; \
+		gzip -dc "$$day/trace-$$profile/trial.patch.gz" | patch -s -p1 -F0 -d "$$dst"; \
+		$(CC) -O2 -std=c11 -Wall -Wextra -Werror -Wno-unused-function -iquote kernel/agentos-root-task/include "$$dst/tests/platform/test_serial_stall.c" -o "$$dst/stall"; \
+		/usr/bin/timeout 10 "$$dst/stall"; \
+	done; \
+	gzip -dc "$$dir/trace-fifo16/extra.patch.gz" | patch -s -p1 -F0 -d "$$work/$$1"; \
+	for f in $$files; do cmp "$$work/$$1/$$f" "$$work/$$2/$$f"; done; \
+	$(CC) -O2 -std=c11 -Wall -Wextra -Werror -Wno-unused-function -iquote "$$work/$$2" -iquote kernel/agentos-root-task/include tests/platform/test_trace_fifo_space.c -o "$$work/space"; \
+	/usr/bin/timeout 10 "$$work/space"; \
+	echo "PASS: FIFO16 delta over $$1 and bounded PL011 stalls"
+qualification-trace-fifo16-live: test-trace-fifo16
+qualification-trace-fifo16-screen: export FIFO16_SCREEN := 1
+qualification-trace-fifo16-replay qualification-trace-fifo16-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-fifo16
+qualification-trace-fifo16-replay qualification-trace-fifo16-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::trio::fifo16::rotation
+qualification-trace-fifo16-replay qualification-trace-fifo16-screen: test-trace-fifo16
+
+.PHONY: test-keyboard-menu
+test-keyboard-menu:
+	/usr/bin/timeout -k 15 540 cargo test --locked --offline -p xtask --test keyboard_menu -- --include-ignored --skip ssh_installer --nocapture
+
+.PHONY: test-ssh-menu
+test-ssh-menu:
+	/usr/bin/timeout -k 15 1200 cargo test --locked --offline -p xtask --test keyboard_menu -- --ignored --exact ssh_installer --nocapture
+
+.PHONY: test-installer-fitted-loopback test-installer-ssh-targets test-installer-ssh-control-targets
+test-installer-fitted-loopback test-installer-ssh-targets test-installer-ssh-control-targets: export SSH_RECHECK_FIT := 1
+test-installer-ssh-targets: private override SSH_FITTED_TEST := fitted_targets
+test-installer-ssh-control-targets: private override SSH_FITTED_TEST := fitted_control_targets
+test-installer-fitted-loopback: private override SSH_FITTED_TEST := fitted_loopback
+test-installer-fitted-loopback test-installer-ssh-targets test-installer-ssh-control-targets:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	@if test "$@" != test-installer-fitted-loopback; then test -n "$$PI_READER"; fi
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::$(SSH_FITTED_TEST) --nocapture
+	@test -s "$$MGMT_RESULT/attached" && test -s "$$MGMT_RESULT/pi5b"
+	@grep -Fx -- "$$SSH_SETUP_SHA256  installer.raw" "$$MGMT_RESULT/SHA256SUMS"
+	@if test "$@" != test-installer-fitted-loopback; then \
+	  $(MAKE) $(patsubst test-%,check-%,$@); \
+	fi
+
+.PHONY: check-installer-ssh-targets check-installer-ssh-control-targets
+check-installer-ssh-targets: private override SSH_TARGET_REPLAY := diagnostic_targets_archive
+check-installer-ssh-control-targets: private override SSH_TARGET_REPLAY := control_targets_archive
+check-installer-ssh-targets check-installer-ssh-control-targets:
+	@test -n "$$MGMT_RESULT"
+	@set -eu; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::stay::$(SSH_TARGET_REPLAY) >"$$log" || { cat "$$log"; exit 1; }; \
+	cat "$$log"; grep -Fx 'test usb_boot::stay::$(SSH_TARGET_REPLAY) ... ok' "$$log"
+
+.PHONY: test-installer-monitored check-installer-monitored test-installer-ssh-menu-targets test-pi-control-menu-targets test-ssh-local-keys-targets
+test-installer-monitored: private override MONITOR_TEST := monitored_loopback
+test-installer-ssh-menu-targets: private override MONITOR_TEST := menu_diagnostic
+test-pi-control-menu-targets: private override MONITOR_TEST := menu_control
+test-ssh-local-keys-targets: private override MONITOR_TEST := menu_keys
+test-ssh-local-keys-targets: export AOS_EXPECT_PROMPT := 1
+test-installer-monitored test-installer-ssh-menu-targets test-pi-control-menu-targets test-ssh-local-keys-targets: export SSH_RECHECK_FIT := 1
+test-installer-monitored test-installer-ssh-menu-targets test-pi-control-menu-targets test-ssh-local-keys-targets:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	@if test "$@" != test-installer-monitored; then test -n "$$PI_READER" && test -n "$$BOOT_RECEIPT"; fi
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::$(MONITOR_TEST) --nocapture
+	@if test "$@" != test-installer-monitored; then test -s "$$MGMT_RESULT/targets.json"; fi
+	@$(MAKE) GUEST_OS=none check-installer-monitored
+
+check-installer-monitored:
+	@test -n "$$MGMT_RESULT"
+	@grep -Fx -- "$$SSH_SETUP_SHA256  installer.raw" "$$MGMT_RESULT/SHA256SUMS"
+	@grep -Fx -- "$$INSTALLER_HOST_SHA256  host.pub" "$$MGMT_RESULT/SHA256SUMS"
+	@set -eu; umask 077; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::stay::monitored_archive >"$$log" 2>&1 || { cat "$$log"; exit 1; }; \
+	cat "$$log"; grep -qF 'test usb_boot::stay::monitored_archive ... ok' "$$log"
+
+.PHONY: test-trace-serial-periods qualification-trace-serial-half-replay qualification-trace-serial-half-screen
+test-trace-serial-periods: test-trace-frame-group
+	@set -eu; dir=docs/qualification/jan01; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	gzip -dc "$$dir/trace-frame-five/trial.patch.gz" >"$$work/base"; \
+	for variant in seven half; do \
+		case "$$variant" in seven) b=280; p=7000;; half) b=100; p=2500;; esac; \
+		sed -e "s|200/5000 200/5000 2000/50000|200/5000 $$b/$$p 2000/50000|g" \
+		    -e "s/serial ? 200u/serial ? $${b}u/" -e "s/serial ? 5000u/serial ? $${p}u/" \
+		    -e "s/SVC_ID_SERIAL ? 200u/SVC_ID_SERIAL ? $${b}u/" -e "s/SVC_ID_SERIAL ? 5000u/SVC_ID_SERIAL ? $${p}u/" \
+		    "$$work/base" >"$$work/expected"; \
+		gzip -dc "$$dir/trace-serial-$$variant/trial.patch.gz" >"$$work/trial"; \
+		cmp "$$work/expected" "$$work/trial"; \
+	done; echo "PASS: serial budget, period, binding checks and markers only"
+qualification-trace-serial-seven-live qualification-trace-serial-half-live: test-trace-serial-periods
+qualification-trace-serial-half-screen: export HALF_SCREEN := 1
+qualification-trace-serial-half-replay qualification-trace-serial-half-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-serial-half
+qualification-trace-serial-half-replay qualification-trace-serial-half-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::trio::fifo16::half::rotation
+qualification-trace-serial-half-replay qualification-trace-serial-half-screen: test-trace-serial-periods
+
+.PHONY: media-unpack test-media-unpack
+media-unpack:
+	cargo build --locked --offline -p xtask --bin agentos-media
+	mkdir -p _build/tools
+	install -s -m 755 _build/cargo/debug/agentos-media _build/tools/agentos-media
+
+test-media-unpack:
+	cargo test --locked --offline -p xtask --test media_unpack
+
+.PHONY: test-trace-requester-period
+qualification-trace-requester-half-live: test-trace-requester-period
+test-trace-requester-period: test-trace-frame-group
+	@set -eu; dir=docs/qualification/jan01; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	gzip -dc "$$dir/trace-frame-five/trial.patch.gz" >"$$work/base"; \
+	sed -e 's|200/5000 200/5000 2000/50000|100/2500 200/5000 2000/50000|g' \
+	    -e '/^+ .*sc_budget/s/? 200u :/? 100u :/' -e '/^+ .*sc_period/s/? 5000u :/? 2500u :/' \
+	    "$$work/base" >"$$work/expected"; \
+	gzip -dc "$$dir/trace-requester-half/trial.patch.gz" >"$$work/trial"; \
+	cmp "$$work/expected" "$$work/trial"; echo "PASS: requester budget, period, checks and markers only"
+.PHONY: qualification-trace-requester-half-replay qualification-trace-requester-half-screen
+qualification-trace-requester-half-screen: export RQHALF_SCREEN := 1
+qualification-trace-requester-half-replay qualification-trace-requester-half-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-requester-half
+qualification-trace-requester-half-replay qualification-trace-requester-half-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::trio::fifo16::requester_half::stopped
+qualification-trace-requester-half-replay qualification-trace-requester-half-screen: test-trace-requester-period
+
+# Private Arm lab. The padding fault must be caught before any successful
+# series receipt. A separate stock boot verifies patch removal.
+.PHONY: qualification-trace-batch-register-fault
+qualification-trace-batch-register-fault: test-trace-frame-group
+	@set -eu; umask 077; test -n "$(TRACE_FRAME_LAB)" && test -n "$(SCHED_WORK)"; \
+	src="$(CURDIR)/docs/qualification/jan01/trace-batch-register"; out=$$(realpath -m "$(SCHED_WORK)"); \
+	cd "$(TRACE_FRAME_LAB)"; exec 9<.; flock -n 9; \
+	test "$$(pwd -P)" = "$$(git rev-parse --show-toplevel)"; \
+	test "$$(git rev-parse HEAD)" = "$$(cat "$$src/base")"; test -z "$$(git status --porcelain)"; \
+	mkdir "$$out"; unset SCHED_WORK MAKEFLAGS MAKELEVEL MFLAGS MAKEOVERRIDES; \
+	applied=; restore() { for p in $$applied; do git apply -R "$$out/$$p.patch" || exit 2; done; applied=; }; \
+	trap restore EXIT; trap 'exit 130' INT TERM HUP; \
+	for p in trial corrupt; do gzip -dc "$$src/$$p.patch.gz" >"$$out/$$p.patch"; \
+		git apply "$$out/$$p.patch"; applied="$$p $$applied"; done; \
+	for n in corrupt restored; do \
+		f="$$out/$$n"; rc=0; \
+		/usr/bin/timeout -k 10 580 make -j4 test-trace-paired QEMU_TEST_TIMEOUT=300 >"$$f.log" 2>&1 || rc=$$?; \
+		restore; echo "$$rc" >"$$f.rc"; gzip -n "$$f.log"; \
+		sha256sum _build/qemu_virt_aarch64/agentos.img >"$$f.sha256"; \
+		sha256sum _build/qemu_virt_aarch64/child_spawn_parent.elf _build/qemu_virt_aarch64/log_drain.elf _build/qemu_virt_aarch64/serial_pd.elf >"$$f.elf"; \
+		test -z "$$(git status --porcelain)"; \
+		if test "$$n" = corrupt; then test "$$rc" = 2; \
+			zgrep -Fxq 'FAIL [board=qemu_virt_aarch64]: [child-spawn-parent] FAIL compact batch shape' "$$f.log.gz"; \
+		else test "$$rc" = 0; fi; \
+	done
+
+# Reconstruct both source paths without touching the launch checkout.
+.PHONY: test-trace-batch-register
+qualification-trace-batch-register-rx-live qualification-trace-batch-register-live qualification-trace-batch-register-fault: test-trace-batch-register
+test-trace-batch-register:
+	@set -eu; src="$$PWD/docs/qualification/jan01/trace-batch-register"; \
+	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	git archive "$$(cat "$$src/base")" kernel/agentos-root-task/include/contracts/child_spawn_contract.h kernel/agentos-root-task/include/contracts/serial_contract.h \
+	    kernel/agentos-root-task/src/main.c services/log-drain/log_drain.c services/serial-mux/serial_pd.c \
+	    tests/child-spawn/parent_pd.c xtask/src/cmd_test.rs >"$$tmp/base.tar"; \
+	cd "$$tmp"; mkdir trial delta; tar xf base.tar -C trial; tar xf base.tar -C delta; \
+	gzip -dc "$$src/trial.patch.gz" >trial.patch; gzip -dc "$$src/delta.patch.gz" >delta.patch; \
+	gzip -dc "$$src/../trace-frame-five/trial.patch.gz" >five.patch; \
+	(cd trial && git apply ../trial.patch); \
+	(cd delta && git apply ../five.patch && git apply ../delta.patch); \
+	diff -r trial delta; gzip -dc "$$src/corrupt.patch.gz" >corrupt.patch; \
+	(cd trial && git apply ../corrupt.patch); \
+	test "$$(grep -Fc "d = clients[slot].err_flags | (UINT64_C(1) << 32);" trial/services/serial-mux/serial_pd.c)" = 1; \
+	sed -i 's/d = clients\[slot\]\.err_flags | (UINT64_C(1) << 32);/d = clients[slot].err_flags;/' trial/services/serial-mux/serial_pd.c; \
+	diff -r trial delta; echo "PASS: five plus compact batch delta and isolated padding injection"
+.PHONY: qualification-trace-batch-register-replay qualification-trace-batch-register-screen
+qualification-trace-batch-register-screen: export REGBATCH_SCREEN := 1
+qualification-trace-batch-register-replay qualification-trace-batch-register-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-batch-register
+qualification-trace-batch-register-replay qualification-trace-batch-register-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::trio::fifo16::batch_register::rotation
+qualification-trace-batch-register-replay qualification-trace-batch-register-screen: test-trace-batch-register test-trace-frame-group
+
+.PHONY: management-client test-management-client
+.PHONY: test-management-ssh
+test-host: test-management-ssh
+test-management-ssh:
+	/usr/bin/timeout -k 5 120 cargo test --locked --offline -p xtask --bin agentos-ssh --bin agentos-console --test pair_console
+
+management-client:
+	cargo build --locked --offline -p xtask --bin agentos-ssh --bin agentos-place --bin agentos-console
+	mkdir -p _build/tools
+	install -s -m 755 _build/cargo/debug/agentos-ssh _build/tools/agentos-ssh
+	install -s -m 755 _build/cargo/debug/agentos-place _build/tools/agentos-place
+	install -s -m 755 _build/cargo/debug/agentos-console _build/tools/agentos-console
+
+test-management-client: management-client
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	SSH_RECHECK_FIT=1 /usr/bin/timeout -k 10 180 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::access::operator --nocapture
+	@jq -e '.passed and .writable_disks == 0 and .revoked' "$$MGMT_RESULT/result.json"
+	sha256sum -c "$$MGMT_RESULT/client.sha256"
+
+.PHONY: test-management-client-handoff
+test-management-client test-management-client-handoff: export AOS_ACCESS_INSTALLED := 1
+test-management-client-handoff: management-client
+	$(MAKE) GUEST_OS=none test-installer-monitored
+	@jq -e '.revoked and .stale_denied and .display_frames == 1 and .uart_frames == 2 and .text_frames == 2' "$$MGMT_RESULT/operator.json"
+	sha256sum -c "$$MGMT_RESULT/client.sha256"
+.PHONY: qualification-trace-frame-mid-replay qualification-trace-frame-mid-screen
+qualification-trace-frame-mid-screen: export FRAME_MID_SCREEN := 1
+qualification-trace-frame-mid-replay qualification-trace-frame-mid-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-frame-mid
+qualification-trace-frame-mid-replay qualification-trace-frame-mid-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::mid_rotation
+qualification-trace-frame-mid-replay qualification-trace-frame-mid-screen: test-trace-frame-group test-trace-frame-mid
+
+.PHONY: test-trace-frame-mid
+qualification-trace-frame-mid-live: test-trace-frame-mid
+test-trace-frame-mid:
+	@set -eu; dir="$(CURDIR)/docs/qualification/jan01"; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	gzip -dc "$$dir/trace-frame-five/trial.patch.gz" >"$$work/base"; \
+	sed 's/200\/5000 200\/5000/1000\/25000 1000\/25000/g;s/ 200u / 1000u /g;s/ 5000u / 25000u /g' "$$work/base" >"$$work/expected"; \
+	gzip -dc "$$dir/trace-frame-mid/trial.patch.gz" >"$$work/trial"; \
+	test "$$(grep -Ec '1000u|25000u|1000/25000' "$$work/trial")" = 6; cmp "$$work/expected" "$$work/trial"
+
+# Replay the private fitted transfer. Supply no host disk or unverified path
+# to QEMU. Each input is freshly unpacked under a private temporary directory.
+.PHONY: test-fitted-readback
+test-fitted-readback: media-unpack media-readback
+	@set -eu; umask 077; \
+	lab=$$(mktemp -d /var/tmp/agentos-cold.XXXXXXXX); echo "Evidence: $$lab"; \
+	mkdir -p "$$lab/root/dev" "$$lab/root/sys"; \
+	cp _build/tools/agentos-readback "$$lab/root/check"; \
+	$(CC) -static -Wall -Wextra -Werror -O2 tools/media-writer/test-init.c -o "$$lab/root/init"; \
+	ldd "$$lab/root/check" | awk '/=> \// {print $$3} $$1 ~ /^\// {print $$1}' | \
+	  xargs -r cp -L --parents -t "$$lab/root"; \
+	zstd -dc "$$USB_MODULE" >"$$lab/root/usb.ko"; \
+	kernel=$$(realpath "$$USB_KERNEL"); receiver=$$(realpath _build/tools/agentos-media); \
+	pins=docs/qualification/jan01/fitted-transfer/full; \
+	manifest=$$(awk '$$2=="transfer/media.json"{print $$1}' "$$pins/kit.sha256"); \
+	cp "$$pins/fitted-boot.json" "$$lab/pins"; cd "$$lab"; \
+	for board in setup pc99 pi5b swapped; do \
+	  disk=$$board; role=$$board; bytes=8000000000; \
+	  if test "$$board" = swapped; then disk=setup; role=pc99; \
+	  else "$$receiver" --setup-bytes 8000000000 unpack "$$TRANSFER_DIR" "$$manifest" 8000000000 16000000000 "$$board" "$$lab/$$board.raw" >"$$board.json"; fi; \
+	  if test "$$board" = pi5b; then bytes=16000000000; fi; \
+	  if test "$$role" = setup; then sha=$$(jq -er .installer pins); \
+	  else sha=$$(jq -er --arg id "$$role" '.targets[]|select(.board==$$id)|.sha256' pins); fi; \
+	  printf '%s\n' "$$sha" >root/sha; (cd root && find . -print0 | cpio --null --quiet -o -H newc) >initrd; \
+	  log="$$board.log"; \
+	  /usr/bin/timeout -k 5 600 qemu-system-x86_64 \
+	    -enable-kvm -cpu host -m 1536 -no-reboot -display none -serial stdio -monitor none -nic none \
+	    -kernel "$$kernel" -initrd initrd -append "console=ttyS0 rootfstype=ramfs quiet panic=1 CHECK_BYTES=$$bytes INSPECT_FIRST=1" \
+	    -device qemu-xhci -drive if=none,id=target,file="$$disk.raw",format=raw,readonly=on \
+	    -device usb-storage,drive=target,serial=AOS-SCRATCH,removable=on >"$$log" 2>&1; \
+	  grep -F "/dev/sda  $$bytes bytes  USB AOS-SCRATCH" "$$log" | grep -F 'read-only'; \
+	  if test "$$board" = swapped; then grep -F 'Stopped: SHA-256 mismatch' "$$log"; \
+	    grep -F 'writer-exit=1' "$$log"; ! grep -qF 'Verified read-only' "$$log" || exit 1; \
+	  else grep -F 'Verified read-only /dev/sda USB AOS-SCRATCH seq ' "$$log" | grep -F " bytes $$bytes SHA-256 $$sha"; \
+	    grep -F 'writer-exit=0' "$$log"; fi; \
+	  printf '{"scenario":"%s","passed":true}\n' "$$board" >>results.jsonl; \
+	done
+
+# Private, exact fitted diagnostic replay only. Do not include arbitrary
+# contents of the operator directory or any SSH enrollment files.
+.PHONY: export-fitted-readback
+export-fitted-readback: media-writer media-readback media-unpack
+	@set -eu; umask 077; test -n "$$TRANSFER_DIR"; test -n "$$PRIVATE_OUT"; \
+	mkdir -m700 -- "$$PRIVATE_OUT"; out=$$(realpath "$$PRIVATE_OUT"); \
+	e="$(CURDIR)/docs/qualification/jan01/media-readback"; \
+	$(MAKE) GUEST_OS=none LOCAL_SOURCE_OUT="$$out/src" export-local-installer-programs; \
+	root="$$out/files"; mkdir -m700 "$$root" "$$root/transfer"; \
+	for name in media.json agentos-setup-x86_64.raw.zst agentos-pc99.raw.zst agentos-pi5b.raw.zst; do \
+	  f="$$TRANSFER_DIR/$$name"; test -f "$$f" && test ! -L "$$f" || exit 1; \
+	  test "$$(stat -c %s -- "$$f")" -le 33554432; \
+	  install -m600 -- "$$f" "$$root/transfer/$$name"; \
+	done; \
+	install -m700 _build/tools/agentos-write _build/tools/agentos-readback _build/tools/agentos-media "$$root/"; \
+	install -m600 LICENSE "$$e/START.md" "$$e/capacities.json" "$$e/SHA256SUMS" "$$out/src/setup-programs.tar" "$$root/"; \
+	install -m600 "$$e/OPERATOR.md" "$$root/READBACK.md"; \
+	install -m600 "$$e/../fitted-transfer/OPERATOR.md" "$$root/UNPACK.md"; \
+	install -m600 "$$e/../fitted-transfer/full/fitted-boot.json" "$$root/tested.json"; \
+	install -m600 tools/media-writer/README.md "$$root/WRITER.md"; \
+	cd "$$root"; sha256sum --strict -c SHA256SUMS; \
+	tar --mtime=@0 --owner=0 --group=0 --numeric-owner --sort=name -cf ../private.tar .; \
+	cd ..; sha256sum --strict -c "$$e/kit.sha256"
+
+# Build with make -f boards/qemu-aarch64/control.mk after private extraction.
+.PHONY: export-arm-control-sources
+export-arm-control-sources:
+	@set -eu; umask 077; test -n "$$CONTROL_SOURCE_OUT"; \
+	mkdir -- "$$CONTROL_SOURCE_OUT"; dest=$$(realpath "$$CONTROL_SOURCE_OUT"); \
+	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	$(MAKE) GUEST_OS=none PI_SOURCE_OUT="$$tmp/pi" export-pi-sources; \
+	(cd "$$tmp/pi" && sha256sum --strict -c "$(CURDIR)/docs/qualification/jan01/usb-rebuild/kit.sha256"); \
+	mkdir "$$tmp/src"; tar xf "$$tmp/pi/pi-sources.tar" -C "$$tmp/src"; \
+	set -- boards/qemu-aarch64/control.mk boards/qemu-aarch64/admission.sha256 \
+	  boards/rpi5/port.c boards/rpi5/port.caps boards/rpi5/port.xml \
+	  kernel/agentos-root-task/include/contracts/arm_port.h platform/include/platform/arm_port.h \
+	  libvmm/dep/sddf/LICENSE.md libvmm/dep/sddf/LICENSES/BSD-2-Clause.txt \
+	  libvmm/dep/sddf/include/sddf/serial/queue.h libvmm/dep/sddf/include/sddf/util/fence.h \
+	  libvmm/dep/sddf/include/sddf/util/util.h libvmm/dep/sddf/include/sddf/util/custom_libc/string.h; \
+	cp --parents "$$@" "$$tmp/src/"; cd "$$tmp/src"; \
+	sha256sum sources.sha256 "$$@" >control.sha256; \
+	tar --format=gnu --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go= --mtime=@1720396800 -cf "$$dest/kit.partial" .; \
+	cd "$$dest"; mv kit.partial control-sources.tar; sha256sum control-sources.tar >SHA256SUMS; cat SHA256SUMS
+
+# Offline admission builds only. No SSH identities, installer or runtime files.
+.PHONY: export-qemu-pair-sources
+export-qemu-pair-sources:
+	@set -eu; umask 077; test -n "$$PAIR_SOURCE_OUT"; \
+	mkdir -- "$$PAIR_SOURCE_OUT"; dest=$$(realpath "$$PAIR_SOURCE_OUT"); \
+	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	$(MAKE) GUEST_OS=none PC_SOURCE_OUT="$$tmp/pc" export-pc-sources; \
+	$(MAKE) GUEST_OS=none CONTROL_SOURCE_OUT="$$tmp/arm" export-arm-control-sources; \
+	mkdir "$$tmp/files"; \
+	cp "$$tmp/pc/pc-sources.tar.zst" "$$tmp/arm/control-sources.tar" boards/installer/pc-admission.sha256 "$$tmp/files"; \
+	cp boards/installer/pair-control.mk "$$tmp/files/Makefile"; \
+	cd "$$tmp/files"; sha256sum --strict -c "$(CURDIR)/docs/qualification/jan01/usb-pcbuild/SHA256SUMS"; \
+	sha256sum --strict -c "$(CURDIR)/docs/qualification/jan01/arm-control-rebuild/kit.sha256"; \
+	sha256sum Makefile pc-admission.sha256 pc-sources.tar.zst control-sources.tar >SHA256SUMS; \
+	tar --format=gnu --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go= --mtime=@1720396800 -cf "$$dest/kit.partial" .; \
+	cd "$$dest"; mv kit.partial pair-sources.tar; sha256sum pair-sources.tar >SHA256SUMS; cat SHA256SUMS
+
+# Separate lab profiles. Require a pristine verified Pi kit build.
+.PHONY: arm-primary-images test-arm-primary
+arm-primary-images:
+	@set -eu; umask 077; test -n "$$PRIMARY_OUT"; test -n "$$ARM_LINK_BUILD"; \
+	mkdir -m700 "$$PRIMARY_OUT"; \
+	(cd "$$ARM_LINK_BUILD" && sha256sum --strict -c "$(CURDIR)/boards/rpi5/rebuild.sha256"); \
+	cp "$$ARM_LINK_BUILD/sdk.tar.gz" "$$PRIMARY_OUT/"; \
+	(cd "$$PRIMARY_OUT" && grep "  sdk.tar.gz$$" "$(CURDIR)/boards/rpi5/inputs.sha256" | sha256sum --strict -c - && tar xf sdk.tar.gz); \
+	dtb="$$ARM_LINK_BUILD/fw/bcm2712-rpi-5-b.dtb"; uart=/soc@107c000000/serial@7d001000; \
+	test "$$(fdtget "$$dtb" /aliases serial10)" = "$$uart"; \
+	test "$$(fdtget -tx "$$dtb" /soc@107c000000 ranges)" = "0 10 0 80000000"; \
+	test "$$(fdtget -tx "$$dtb" "$$uart" reg)" = '7d001000 200'; \
+	test "$$(fdtget "$$dtb" "$$uart" status)" = okay; \
+	test "$$(fdtget -tx "$$dtb" "$$uart" clocks)" = 'e f'; \
+	test "$$(fdtget -tx "$$dtb" /clocks/clk-uart phandle)" = e; \
+	test "$$(fdtget -tu "$$dtb" /clocks/clk-uart clock-frequency)" = 9216000; \
+	for t in qemu_virt_aarch64 rpi5b_2gb; do \
+	  $(MAKE) -f boards/rpi5/primary.mk SDK_ROOT="$$PRIMARY_OUT" TARGET=$$t OUT="$$PRIMARY_OUT/$$t"; \
+	done
+	/usr/bin/timeout -k 10 600 $(MAKE) -C "$$PRIMARY_OUT" -f "$(CURDIR)/boards/rpi5/primary-media.mk" REPO="$(CURDIR)" primary-media
+	@cd "$$PRIMARY_OUT" && sha256sum --strict -c "$(CURDIR)/boards/rpi5/primary.sha256"
+
+test-arm-primary:
+	@set -eu; test -n "$$PRIMARY_OUT"; cd "$$PRIMARY_OUT"; sha256sum --strict -c "$(CURDIR)/boards/rpi5/primary.sha256"
+	/usr/bin/timeout -k 10 180 cargo test --locked --offline -p xtask --lib -- --ignored --exact cmd_test::qualification::arm::port::primary::handoff --nocapture
+	@jq -e '.passed and .exchanges == 520 and .corrupt_refused and (.physical == false)' "$$PRIMARY_OUT/test/result.json"
+
+.PHONY: test-arm-primary-ssh
+test-arm-primary-ssh:
+	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --exact primary::framing uart::serial_input_guards
+	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 5 180 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::handoff --nocapture
+	@jq -e '.passed and .revoked and .disconnect and .replies == 14 and .physical == false' "$$MGMT_RESULT/result.json"
+
+# Separate from the receive-only management-uart. FD 0 carries write authority.
+.PHONY: management-primary
+management-primary:
+	@cargo run --locked --offline -q -p xtask --bin agentos-primary
+
+.PHONY: test-primary-install
+test-primary-install: check-installer-admission-local
+	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 5 480 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::keyboard --nocapture
+	@jq -e '.passed and .same_disks and .arm_replies == 14 and .physical == false' "$$MGMT_RESULT/result.json"
+
+.PHONY: test-primary-placement test-primary-host-pair test-primary-pressure
+test-primary-placement: private PRIMARY_CASE := pair
+test-primary-host-pair: private PRIMARY_CASE := host_pair
+test-primary-pressure: private PRIMARY_CASE := pressure_pair
+test-primary-placement test-primary-host-pair test-primary-pressure: check-installer-admission-local
+	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 5 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::$(PRIMARY_CASE) --nocapture
+	@jq -e '.passed and .same_disks and .arm_replies == 14 and .pc_boot and .withheld_reconciled and (.managers|length)==4 and .physical == false' "$$MGMT_RESULT/result.json"
+
+.PHONY: test-primary-manager-loss
+test-primary-manager-loss: check-installer-admission-local
+	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 5 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::manager_loss --nocapture
+	@jq -e '.passed and .same_disks and .manager_loss and (.managers|length)==3 and .pc_boot and .physical == false' "$$MGMT_RESULT/result.json"
+	@jq -e 'length == 5 and ([.[]|select(.unconfirmed)]|length)==3 and ([.[]|select(.historical)]|length)==2' "$$MGMT_RESULT/runtime/inventory.json"
+
+.PHONY: test-trace-all25
+qualification-trace-all25-live: test-trace-all25
+test-trace-all25: test-trace-frame-mid
+	@set -eu; dir="$(CURDIR)/docs/qualification/jan01"; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	gzip -dc "$$dir/trace-trio/trial.patch.gz" >"$$work/base"; \
+	sed 's@200/5000@1000/25000@g;s/ 200u/ 1000u/g;s/ 5000u/ 25000u/g' "$$work/base" >"$$work/expected"; \
+	gzip -dc "$$dir/trace-all25/trial.patch.gz" >"$$work/trial"; \
+	test "$$(grep -Ec '1000u|25000u|1000/25000' "$$work/trial")" = 6; cmp "$$work/expected" "$$work/trial"; git apply --check "$$work/trial"
+.PHONY: qualification-trace-all25-replay qualification-trace-all25-screen
+qualification-trace-all25-screen: export ALL25_SCREEN := 1
+qualification-trace-all25-replay qualification-trace-all25-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-all25
+qualification-trace-all25-replay qualification-trace-all25-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::all25_rotation
+qualification-trace-all25-replay qualification-trace-all25-screen: test-trace-frame-group test-trace-all25
+
+# Exact keyboard diagnostic profiles. Keep the transfer and its
+# matching source replay together. Publish only after all checks succeed.
+.PHONY: export-writer-rehearsal export-fitted-rehearsal
+export-writer-rehearsal export-fitted-rehearsal:
+	@if test "$${REHEARSAL_SHA256+x}" = x; then \
+	  case "$$REHEARSAL_SHA256" in *[!0123456789abcdef]*) valid=no ;; *) valid=yes ;; esac; \
+	  test "$$valid" = yes && test "$${#REHEARSAL_SHA256}" = 64 || \
+	    { echo "Expected a lowercase SHA-256 for private.tar" >&2; exit 1; }; fi
+	# Debug paths can affect the build ID even when stripped after linking.
+	# Keep private exports separate from the historical readback build.
+	CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo build --locked --offline -p xtask --bin agentos-media --target-dir _build/receiver-cargo
+	@set -eu; umask 077; test -n "$$PRIVATE_OUT"; mkdir -m700 -- "$$PRIVATE_OUT"; \
+	out=$$(realpath "$$PRIVATE_OUT"); work=$$(mktemp -d "$$out/.work.XXXXXXXX"); \
+	trap 'rm -rf -- "$$work"' EXIT; \
+	case "$@" in \
+	  export-writer-rehearsal) profile=writer; guide=writer-rebuild; pc=136315392; pi=251659776; set -- ;; \
+	  export-fitted-rehearsal) profile=fitted; guide=fitted-inventory; pc=8000000000; pi=16000000000; set -- --setup-bytes 8000000000 ;; \
+	esac; \
+	$(MAKE) GUEST_OS=none MGMT_RESULT="$$work/check" inventory-$$profile-transfer; \
+	$(MAKE) GUEST_OS=none LOCAL_SOURCE_OUT="$$work/src" export-local-installer-programs; \
+	root="$$work/files"; mkdir "$$root"; mv "$$work/check/transfer" "$$root/"; \
+	install -s -m700 _build/receiver-cargo/debug/agentos-media "$$root/"; \
+	guide=docs/qualification/jan01/$$guide; \
+	install -m600 LICENSE "$$work/src/setup-programs.tar" "$$guide/START.md" "$$root/"; \
+	test -s "$$root/START.md"; \
+	if test "$$profile" = fitted; then \
+	  install -m600 "$$work/check/tested.json" "$$work/check/disks.sha256" "$$root/"; \
+	else install -m600 "$$guide/disks.sha256" "$$root/"; fi; \
+	cd "$$root"; ./agentos-media "$$@" verify transfer "$$TRANSFER_SHA256" "$$pc" "$$pi"; \
+	set -- LICENSE START.md disks.sha256 agentos-media setup-programs.tar; \
+	if test "$$profile" = fitted; then set -- "$$@" tested.json; fi; \
+	sha256sum "$$@" transfer/* >SHA256SUMS; \
+	tar --mtime=@0 --owner=0 --group=0 --numeric-owner --sort=name -cf "$$work/private.tar" .; \
+	if test "$${REHEARSAL_SHA256+x}" = x; then \
+	  digest=$$(sha256sum <"$$work/private.tar"); \
+	  test "$${digest%% *}" = "$$REHEARSAL_SHA256" || { echo "Rebuilt private.tar digest mismatch" >&2; exit 1; }; fi; \
+	mv "$$work/private.tar" "$$out/"; cd "$$out"; sha256sum private.tar
+
+.PHONY: installer-pi-control-kit qualification-rehearse-pi-control
+installer-pi-control-kit: check-installer-local
+	AOS_PI_CONTROL=1 cargo xtask qualify installer-local-kit
+qualification-rehearse-pi-control:
+	AOS_PI_CONTROL=1 cargo xtask qualify rehearse
+
+.PHONY: test-installer-pi-control-ssh
+test-installer-pi-control-ssh:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::pi_control --nocapture
+	@jq -e '.passed and .physical == false and .pi_executed == false and (.disks.pi5b.source_sha256 == "7fd07cf4b6de33e593473a3c8e9700135f4fe9512bae2d46d7708c1a7b496aef")' "$$MGMT_RESULT/result.json"
+	@jq -e '.root_pty and .menu_cancel and .wrong_host_denied and .wrong_operator_denied and .revoked and .pi_uart_control' "$$MGMT_RESULT/access.json"
+
+.PHONY: enroll-pi-control test-fitted-pi-control
+enroll-pi-control: private_case := export_control
+test-fitted-pi-control: private_case := fitted_control
+test-fitted-pi-control: export SSH_RECHECK_FIT := 1
+enroll-pi-control test-fitted-pi-control:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::$(private_case) --nocapture
+	@jq -e '.passed and .physical == false and .pi_executed == false' "$$MGMT_RESULT/result.json"
+	@jq -e '.pi_uart_control and .revoked and .root_pty' "$$MGMT_RESULT/access.json"
+	@if test "$@" = test-fitted-pi-control; then grep -Fx -- "$$SSH_SETUP_SHA256  installer.raw" "$$MGMT_RESULT/SHA256SUMS"; else test -f "$$INSTALLER_PRIVATE_EXPORT/installer.raw"; fi
+
+.PHONY: fit-pi-control-ssh
+fit-pi-control-ssh:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT" && test -n "$$SSH_SETUP_RAW"
+	/usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::ssh_fit::rotate_control --nocapture
+	@jq -e '.passed and .pi_uart_control and .physical == false and (.sessions | length == 3)' "$$MGMT_RESULT/result.json"
+
+.PHONY: test-primary-auto-fence
+test-primary-auto-fence: check-installer-admission-local
+	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 5 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::auto_fence --nocapture
+	@jq -e '.passed and .same_disks and .manager_loss and .automatic_fence and (.managers|length)==3 and .pc_boot and .physical == false' "$$MGMT_RESULT/result.json"
+	@jq -e '.pidfd and .signal == 9 and .qmp_quit == false and (.exit_observed_us | type == "number" and . >= 0 and . < 2000000)' "$$MGMT_RESULT/runtime/cut/fence.json"
+	@jq -e 'length == 5 and ([.[]|select(.unconfirmed)]|length)==3 and ([.[]|select(.historical)]|length)==2' "$$MGMT_RESULT/runtime/inventory.json"
+
+.PHONY: test-pi-control-monitored test-pi-control-debug
+test-pi-control-monitored test-pi-control-debug: export SSH_RECHECK_FIT := 1
+test-pi-control-monitored:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::monitored_control --nocapture
+	@jq -e '.pi_uart_control' "$$MGMT_RESULT/result.json"
+	@$(MAKE) GUEST_OS=none check-installer-monitored
+
+test-pi-control-debug:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::control_gateway --nocapture
+	@test -s "$$MGMT_RESULT/suffix"
+	@jq -e --arg pin "$$SSH_SETUP_SHA256" '.passed and .pi_uart_control and .installer_sha256 == $$pin and .writable_disks == 0' "$$MGMT_RESULT/result.json"
+.PHONY: test-trace-serial17 test-trace-serial32
+qualification-trace-serial17-live: test-trace-serial17
+qualification-trace-serial32-live: test-trace-serial32
+test-trace-serial17 test-trace-serial32: test-trace-frame-mid
+	@set -eu; dir="$(CURDIR)/docs/qualification/jan01"; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	case "$@" in test-trace-serial17) period=17000 ;; test-trace-serial32) period=32000 ;; *) exit 2 ;; esac; \
+	budget=$$((period / 25)); \
+	gzip -dc "$$dir/trace-frame-mid/trial.patch.gz" >"$$work/base"; \
+	sed -e "s@1000/25000 2000/50000@$$budget/$$period 2000/50000@g" \
+	    -e "s/serial ? 1000u/serial ? $${budget}u/g" -e "s/serial ? 25000u/serial ? $${period}u/g" \
+	    -e "s/SVC_ID_SERIAL ? 1000u/SVC_ID_SERIAL ? $${budget}u/g" -e "s/SVC_ID_SERIAL ? 25000u/SVC_ID_SERIAL ? $${period}u/g" \
+	    "$$work/base" >"$$work/expected"; \
+	gzip -dc "$$dir/$(patsubst test-%,%,$@)/trial.patch.gz" >"$$work/trial"; \
+	test "$$(grep -Ec "$${budget}u|$${period}u|$$budget/$$period" "$$work/trial")" = 6; \
+	cmp "$$work/expected" "$$work/trial"; git apply --check "$$work/trial"
+.PHONY: qualification-trace-serial17-replay qualification-trace-serial17-screen
+qualification-trace-serial17-screen: export SERIAL17_SCREEN := 1
+qualification-trace-serial17-replay qualification-trace-serial17-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-serial17
+qualification-trace-serial17-replay qualification-trace-serial17-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::serial17_rotation
+qualification-trace-serial17-replay qualification-trace-serial17-screen: test-trace-frame-group test-trace-serial17
+.PHONY: qualification-trace-serial32-replay qualification-trace-serial32-screen
+qualification-trace-serial32-screen: export SERIAL32_SCREEN := 1
+qualification-trace-serial32-replay qualification-trace-serial32-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-serial32
+qualification-trace-serial32-replay qualification-trace-serial32-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::serial32_rotation
+qualification-trace-serial32-replay qualification-trace-serial32-screen: test-trace-frame-group test-trace-serial32
+
+.PHONY: test-primary-bridge-loss
+test-primary-bridge-loss: check-installer-admission-local
+	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 5 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::bridge_loss --nocapture
+	@jq -e '.passed and .same_disks and .manager_loss == false and .automatic_fence and (.managers|length)==3 and .pc_boot and .physical == false' "$$MGMT_RESULT/result.json"
+	@jq -e 'length == 5 and ([.[]|select(.unconfirmed)]|length)==3 and ([.[]|select(.historical)]|length)==2' "$$MGMT_RESULT/runtime/inventory.json"
+
+.PHONY: test-control-usb-progress
+test-control-usb-progress: export SSH_RECHECK_FIT := 1
+test-control-usb-progress:
+	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 180 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::usb_progress::exercise --nocapture
+	@jq -e '.passed and .replies == 6 and .physical == false and .pi_executed == false' "$$MGMT_RESULT/result.json"
+
+.PHONY: test-control-usb-uncertain
+test-control-usb-uncertain: export SSH_RECHECK_FIT := 1
+test-control-usb-uncertain:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 180 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::usb_progress::uncertain --nocapture
+	@jq -e '.passed and .injected and .replay_denied and .inspection_denied and .physical == false' "$$MGMT_RESULT/result.json"
+
+.PHONY: management-place-usb management-reconcile-usb management-history-usb
+management-place-usb:
+	cargo run --locked --offline -q -p xtask --bin agentos-place -- usb-progress
+management-reconcile-usb:
+	cargo run --locked --offline -q -p xtask --bin agentos-place -- usb-reconcile
+management-history-usb:
+	cargo run --locked --offline -q -p xtask --bin agentos-place -- usb-history
+
+.PHONY: test-control-usb-portable test-control-usb-recovery test-control-usb-enrolled test-control-usb-submit test-control-usb-interrupted
+test-control-usb-portable test-control-usb-recovery test-control-usb-enrolled test-control-usb-submit test-control-usb-interrupted: export SSH_RECHECK_FIT := 1
+test-control-usb-portable test-control-usb-recovery test-control-usb-enrolled test-control-usb-submit test-control-usb-interrupted:
+	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 180 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::usb_progress::placement::$(patsubst test-control-usb-%,%,$@) --nocapture
+	@jq -e '.passed and .replies == 6 and .physical == false and .pi_executed == false' "$$MGMT_RESULT/result.json"
+	@jq -e '.historical and .intent.job=="usb-progress" and .intent.serial=="AOS-LAB" and .intent.manager_request==.receipt.request' "$$MGMT_RESULT/history.json"
+
+qualification-trace-midfifo-live: test-trace-midfifo
+qualification-trace-midfifo-screen: export MIDFIFO_SCREEN := 1
+qualification-trace-midfifo-replay qualification-trace-midfifo-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-midfifo
+qualification-trace-midfifo-replay qualification-trace-midfifo-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::midfifo_rotation
+qualification-trace-midfifo-replay qualification-trace-midfifo-screen: test-trace-midfifo
+
+.PHONY: test-control-usb-manager-loss
+test-control-usb-manager-loss: export SSH_RECHECK_FIT := 1
+test-control-usb-manager-loss:
+	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 180 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::usb_progress::placement::manager_loss --nocapture
+	@jq -e '.passed and .automatic_fence and .unconfirmed and .replies == 3 and .reap_us < 2000000 and .physical == false' "$$MGMT_RESULT/result.json"
+	@cmp "$$MGMT_RESULT/reserved.json" "$$MGMT_RESULT/after.json"
+	@cmp "$$MGMT_RESULT/observed.tx" "$$MGMT_RESULT/wire.tx"
+
+.PHONY: test-installed-usb-pair
+test-installed-usb-pair: export SSH_RECHECK_FIT := 1
+test-installed-usb-pair: check-installer-admission-local
+	@test -n "$$PRIMARY_OUT" && test -n "$$USB_INSTALLER_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 780 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::usb_pair --nocapture
+	@jq -e '.passed and .same_disks and .pc_boot and .withheld_reconciled and (.managers|length)==5 and .physical == false' "$$MGMT_RESULT/result.json"
+	@jq -e '.passed and .replies == 6 and .physical == false and .pi_executed == false' "$$MGMT_RESULT/usb/result.json"
+	@jq -e '.historical and .intent.job=="usb-progress" and .intent.manager_request==.receipt.request' "$$MGMT_RESULT/usb/history.json"
+
+.PHONY: test-primary-host-replay test-primary-host-screen
+test-primary-host-screen: export PRIMARY_HOST_SCREEN := 1
+test-primary-host-replay test-primary-host-screen:
+	/usr/bin/timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --exact primary::host::replay --nocapture
+
+.PHONY: test-primary-pressure-replay
+test-primary-pressure-replay:
+	/usr/bin/timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- primary::host::pressure_ --nocapture
+
+.PHONY: test-primary-pressure-held
+test-primary-pressure-held: check-installer-admission-local
+	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 5 600 taskset -c 0,2,4,6 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::host::held --nocapture
+	@jq -e '.passed and .held and .observations == 2 and .placement_confirmed == false and .physical == false' "$$MGMT_RESULT/result.json"
+
+.PHONY: test-primary-inspection-replay
+test-primary-inspection-replay:
+	/usr/bin/timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --exact primary::host::inspection_replay installed_pc::failed_submission_identity installed_pc::completed_inspection archive_member_bounds
+
+# Isolated direct-loader screen. Never replace a reviewed disk or its pins.
+.PHONY: arm-progress-images test-arm-progress-period arm-progress-half-images test-arm-progress-half
+.PHONY: arm-progress-uart-images test-arm-progress-uart
+arm-progress-images: private override ARM_VARIANT := burst
+arm-progress-half-images: private override ARM_VARIANT := half
+arm-progress-uart-images: private override ARM_VARIANT := uart
+arm-progress-images: private override ARM_PIN := 34d9a6aabfd0218e89c2fa67b9d62858e48ba32704ea51320b802ddaa05aeecd
+arm-progress-half-images: private override ARM_PIN := f05f4c05c13b272250312fe086ec6643208cfaf9323cb5d61f3dd370b3bc285e
+arm-progress-uart-images: private override ARM_PIN := be52cc6e0a2c65dc4f896ff8ae8445d52f7febb7c1608422b360079c3bce59c4
+arm-progress-images arm-progress-half-images arm-progress-uart-images:
+	@set -eu; umask 077; : "$${ARM_INPUTS:?}" "$${ARM_PERIOD_OUT:?}"; \
+	mkdir -m700 "$$ARM_PERIOD_OUT"; root=$$(realpath "$$ARM_PERIOD_OUT"); \
+	cp "$$ARM_INPUTS/sdk.tar.gz" "$$root/"; \
+	head -1 boards/rpi5/inputs.sha256 >"$$root/sdk.sha256"; \
+	(cd "$$root"; sha256sum --strict -c sdk.sha256; tar xzf sdk.tar.gz); \
+	candidate=$(ARM_VARIANT); \
+	for variant in stock $$candidate; do \
+	  out="$$root/$$variant"; \
+	  $(MAKE) -f boards/rpi5/admission.mk all SDK="$$root/microkit-sdk-2.3.1" OUT="$$out" TARGET=qemu_virt_aarch64; \
+	  sed -e '/^<system>$$/r boards/rpi5/port.xml' \
+	    -e 's|<protection_domain name="controller" priority="100">|<protection_domain name="controller" priority="97" budget="1000" period="10000">\n        <map mr="front" vaddr="0x5002000" perms="rw"/>|' \
+	    boards/rpi5/admission.system >"$$out/port.system"; \
+	  if test "$$variant" = half; then \
+	    sed -i '/name="first" priority=/s/budget="2000" period="10000"/budget="1000" period="5000"/' "$$out/port.system"; \
+	    grep -F 'name="first" priority="103" id="1" budget="1000" period="5000"' "$$out/port.system"; \
+	  elif test "$$variant" = uart; then \
+	    sed -i -e '/name="serial_.*" priority=/s/budget="500" period="10000"/budget="250" period="5000"/' \
+	      -e '/name="controller" priority=/s/budget="1000" period="10000"/budget="500" period="5000"/' "$$out/port.system"; \
+	    test "$$(grep -c 'name="serial_.*" priority=.*budget="250" period="5000"' "$$out/port.system")" = 2; \
+	    grep -F 'name="controller" priority="97" budget="500" period="5000"' "$$out/port.system"; \
+	  elif test "$$variant" = burst; then \
+	    sed -i '/name="first" priority=/s/budget="2000" period="10000"/budget="5000" period="25000"/' "$$out/port.system"; \
+	    grep -F 'name="first" priority="103" id="1" budget="5000" period="25000"' "$$out/port.system"; fi; \
+	  $(MAKE) -f boards/rpi5/admission.mk port SDK="$$root/microkit-sdk-2.3.1" OUT="$$out" TARGET=qemu_virt_aarch64; \
+	  sed -n '/^# CNode Details$$/,/^# Architecture Specific Details$$/{s/[[:space:]]*$$//;p;}' "$$out/port-report.txt" >"$$out/caps"; \
+	  grep -Fx '# CNode Details' "$$out/caps"; \
+	done; cd "$$root"; cmp stock/caps $$candidate/caps; \
+	for file in stock/*.elf; do cmp "$$file" "$$candidate/$${file#stock/}"; done; \
+	sha256sum stock/port.img $$candidate/port.img
+	printf '%s\n' '981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436  stock/port.img' '$(ARM_PIN)  $(ARM_VARIANT)/port.img' | (cd "$$ARM_PERIOD_OUT" && sha256sum --strict -c -)
+
+.PHONY: arm-progress-release-image test-arm-progress-release
+arm-progress-release-image:
+	@set -eu; umask 077; : "$${ARM_PERIOD_OUT:?}"; root=$$(realpath "$$ARM_PERIOD_OUT"); \
+	out="$$root/release"; mkdir "$$out"; cp "$$root/stock/port.system" "$$out/"; \
+	sed -e 's|/debug$$|/release|' -e 's/--config debug/--config release/g' boards/rpi5/admission.mk >"$$out/release.mk"; \
+	$(MAKE) -j1 -f "$$out/release.mk" all port here="$(CURDIR)/boards/rpi5/" SDK="$$root/microkit-sdk-2.3.1" OUT="$$out" TARGET=qemu_virt_aarch64; \
+	sed -n '/^# CNode Details$$/,/^# Architecture Specific Details$$/{s/[[:space:]]*$$//;p;}' "$$out/port-report.txt" >"$$out/caps"; \
+	cmp "$$root/stock/caps" "$$out/caps"; cd "$$out"; \
+	echo 'f6f9ab141bd618ed5fb34db2bb49cfc8e454f026dfde936b4aff93b630a4ab0a  port.img' | sha256sum --strict -c -
+
+.PHONY: collect-arm-progress-stores test-arm-fixed-manager
+.PHONY: test-arm-tcg-threads test-arm-tcg-util test-arm-release-uart
+test-arm-progress-period test-arm-progress-release test-arm-progress-half collect-arm-progress-stores test-arm-fixed-manager test-arm-progress-uart test-arm-tcg-threads test-arm-tcg-util test-arm-release-uart:
+	@set -eu; umask 077; : "$${ARM_PERIOD_OUT:?}" "$${MGMT_RESULT:?}"; \
+	mkdir -m700 "$$MGMT_RESULT"; root=$$(realpath "$$MGMT_RESULT"); \
+	case "$@" in *release-uart) a=debug; b=release-uart ;; *tcg-util) a=util-0; b=util-1024 ;; *tcg-threads) a=tcg-multi; b=tcg-single ;; *uart) a=stock; b=uart ;; *fixed-manager) a=set-a; b=set-b ;; *stores) a=stock; b=stores ;; *release) a=debug; b=release ;; *half) a=stock; b=half ;; *) a=stock; b=burst ;; esac; \
+	export ARM_PERIOD_CANDIDATE=$$b; \
+	set -- $$a $$b $$b $$a $$b $$a $$a $$b; \
+	if test "$$b" = release-uart; then set -- debug release $$b $$b release debug release $$b debug debug $$b release; fi; \
+	i=0; for profile in "$$@"; do \
+	  i=$$((i+1)); name=$$i-$$profile; rc=0; \
+	  ARM_PERIOD_PROFILE=$$profile MGMT_RESULT="$$root/$$name" timeout -k 5 150 \
+	    cargo test --locked --offline -p xtask --test management -- --ignored --exact period::placement --nocapture >"$$root/$$name.log" 2>&1 || rc=$$?; \
+	  echo "$$rc" >"$$root/$$name.rc"; echo "$$name $$rc"; \
+	done; \
+	if test "$$b" = stores; then $(MAKE) GUEST_OS=none report-arm-progress-stores; exit 0; fi; \
+	timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact period::screen --nocapture; \
+	jq -e '.passed == true' "$$root/screen.json"
+
+.PHONY: test-arm-progress-topology test-arm-progress-affinity
+test-arm-progress-topology test-arm-progress-affinity:
+	@set -eu; umask 077; : "$${ARM_PERIOD_OUT:?}" "$${MGMT_RESULT:?}" "$${MGMT_ARM:?}" "$${PC99_ADMIT_DISK:?}"; \
+	mkdir -m700 "$$MGMT_RESULT"; root=$$(realpath "$$MGMT_RESULT"); \
+	case "$@" in *affinity) export ARM_TOPOLOGY_AFFINITY=first ;; *) export ARM_TOPOLOGY_AFFINITY=inherit ;; esac; \
+	i=0; fail=0; for mode in direct disk-pc disk direct-pc direct-pc disk disk-pc direct; do \
+	  i=$$((i+1)); name=$$i-$$mode; rc=0; \
+	  ARM_TOPOLOGY=$$mode MGMT_RESULT="$$root/$$name" timeout -k 5 180 \
+	    cargo test --locked --offline -p xtask --test management -- --ignored --exact period::topology::placement --nocapture >"$$root/$$name.log" 2>&1 || rc=$$?; \
+	  echo "$$rc" >"$$root/$$name.rc"; echo "$$name $$rc"; \
+	  if test "$$rc" != 0 || ! jq -e '.passed==true' "$$root/$$name/result.json" >/dev/null; then fail=1; fi; \
+	done; timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact period::topology::summarize --nocapture; \
+	test "$$fail" = 0 && jq -e '.passed == true' "$$root/summary.json"
+
+.PHONY: test-arm-progress-comparison
+test-arm-progress-comparison:
+	@test -n "$$MGMT_RESULT"
+	@set -eu; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact period::topology::comparison --nocapture >"$$log" 2>&1 || { cat "$$log"; exit 1; }; \
+	cat "$$log"; grep -qF 'test period::topology::comparison ... ok' "$$log"
+
+.PHONY: arm-progress-store-probe
+arm-progress-store-probe:
+	@set -eu; umask 077; : "$${ARM_PROBE_WORK:?}" "$${QEMU_PLUGIN_INCLUDE:?}"; \
+	pin="$(CURDIR)/docs/qualification/dec24/trace-scheduler/header.sha256"; \
+	(cd "$$QEMU_PLUGIN_INCLUDE" && sha256sum --strict -c "$$pin"); \
+	test ! -e "$$ARM_PROBE_WORK/stores.so"; \
+	$(CC) -std=c11 -Wall -Wextra -Werror -O2 -shared -fPIC -I"$$QEMU_PLUGIN_INCLUDE" \
+	  $$(pkg-config --cflags glib-2.0) docs/qualification/jan01/arm-progress-stores/probe.c \
+	  -o "$$ARM_PROBE_WORK/stores.so"
+
+.PHONY: test-arm-store-pilot
+test-arm-store-pilot:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	ARM_PERIOD_PROFILE=stores timeout -k 5 150 cargo test --locked --offline -p xtask --test management -- --ignored --exact period::placement --nocapture
+
+.PHONY: report-arm-progress-stores
+report-arm-progress-stores:
+	@test -n "$$MGMT_RESULT"
+	@set -eu; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact period::stores::summarize --nocapture >"$$log" 2>&1 || { cat "$$log"; exit 1; }; \
+	cat "$$log"; grep -qF 'test period::stores::summarize ... ok' "$$log"
+
+.PHONY: test-trace-midcarry qualification-trace-midcarry-replay qualification-trace-midcarry-screen
+qualification-trace-midcarry-live: test-trace-midcarry
+test-trace-midcarry: test-trace-frame-mid test-trace-scalar
+	@set -eu; dir="$(CURDIR)/docs/qualification"; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	gzip -dc "$$dir/dec30/trace-carry/scalar/trial.patch.gz" >"$$work/scalar"; \
+	gzip -dc "$$dir/jan01/trace-frame-mid/trial.patch.gz" >"$$work/expected"; \
+	sed '/^@@ -818,/,$$d' "$$work/scalar" >>"$$work/expected"; \
+	gzip -dc "$$dir/jan01/trace-midcarry/shared/trial.patch.gz" >"$$work/shared"; \
+	cmp "$$work/expected" "$$work/shared"; git apply --check "$$work/shared"; \
+	sed '/^@@ -818,/,$$d' "$$work/scalar" >"$$work/writer"; \
+	mkdir -p "$$work/tests/child-spawn" "$$work/platform/include/platform"; \
+	parent=tests/child-spawn/parent_pd.c; header=tests/child-spawn/trace_ring.h; \
+	cp "$$parent" "$$work/$$parent"; cp platform/include/platform/log_ring.h "$$work/platform/include/platform/"; \
+	(cd "$$work" && git apply writer); \
+	mv "$$work/platform/include/platform/log_ring.h" "$$work/$$header"; \
+	sed -i 's|<platform/log_ring.h>|"trace_ring.h"|' "$$work/$$parent"; \
+	gzip -dc "$$dir/jan01/trace-frame-mid/trial.patch.gz" >"$$work/expected"; \
+	diff -u --label "a/$$parent" --label "b/$$parent" "$$parent" "$$work/$$parent" >>"$$work/expected" || test $$? = 1; \
+	diff -u --label /dev/null --label "b/$$header" /dev/null "$$work/$$header" >>"$$work/expected" || test $$? = 1; \
+	gzip -dc "$$dir/jan01/trace-midcarry/trial.patch.gz" >"$$work/trial"; \
+	test "$$(grep -c '^+    _Alignas(4)' "$$work/trial")" = 2; \
+	! grep -q TURN_YIELD "$$work/trial" || exit 2; \
+	cmp "$$work/expected" "$$work/trial"; git apply --check "$$work/trial"
+
+qualification-trace-midcarry-screen: export MIDCARRY_SCREEN := 1
+qualification-trace-midcarry-replay qualification-trace-midcarry-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan01/trace-midcarry
+qualification-trace-midcarry-replay qualification-trace-midcarry-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::midcarry_rotation
+qualification-trace-midcarry-replay qualification-trace-midcarry-screen: test-trace-midcarry
+
+.PHONY: test-trace-rq20 qualification-trace-rq20-replay qualification-trace-rq20-screen
+qualification-trace-rq20-live: test-trace-rq20
+test-trace-rq20: test-trace-frame-mid
+	@set -eu; dir="$(CURDIR)/docs/qualification"; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	gzip -dc "$$dir/jan01/trace-frame-mid/trial.patch.gz" >"$$work/base"; \
+	sed -e 's@1000/25000 1000/25000@800/20000 1000/25000@g' \
+	    -e 's/? 1000u : serial/? 800u : serial/g;s/? 25000u : serial/? 20000u : serial/g' \
+	    -e 's/? 1000u : pd->/? 800u : pd->/g;s/? 25000u : pd->/? 20000u : pd->/g' \
+	    "$$work/base" >"$$work/expected"; \
+	gzip -dc "$$dir/jan02/trace-rq20/trial.patch.gz" >"$$work/trial"; \
+	test "$$(grep -Ec '800u|20000u|800/20000' "$$work/trial")" = 6; \
+	cmp "$$work/expected" "$$work/trial"; git apply --check "$$work/trial"
+qualification-trace-rq20-screen: export RQ20_SCREEN := 1
+qualification-trace-rq20-replay qualification-trace-rq20-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan02/trace-rq20
+qualification-trace-rq20-replay qualification-trace-rq20-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::rq20_rotation
+qualification-trace-rq20-replay qualification-trace-rq20-screen: test-trace-frame-group test-trace-rq20
+qualification-trace-fifo25-live: test-trace-fifo25
+.PHONY: test-trace-fifo25 qualification-trace-fifo25-replay qualification-trace-fifo25-screen
+qualification-trace-fifo25-screen: export FIFO25_SCREEN := 1
+qualification-trace-fifo25-replay qualification-trace-fifo25-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan02/trace-fifo25
+qualification-trace-fifo25-replay qualification-trace-fifo25-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::fifo25_rotation
+qualification-trace-fifo25-replay qualification-trace-fifo25-screen: test-trace-fifo25
+qualification-trace-fifo32-live: test-trace-fifo32
+.PHONY: test-trace-fifo32 qualification-trace-fifo32-replay qualification-trace-fifo32-screen
+qualification-trace-fifo32-screen: export FIFO32_SCREEN := 1
+qualification-trace-fifo32-replay qualification-trace-fifo32-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan02/trace-fifo32
+qualification-trace-fifo32-replay qualification-trace-fifo32-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::fifo32_rotation
+qualification-trace-fifo32-replay qualification-trace-fifo32-screen: test-trace-fifo32
+
+.PHONY: media-plan test-media-plan export-media-plan
+media-plan: media-readback
+	cargo build --locked --offline -p xtask --bin agentos-media-plan
+	install -s -m755 _build/cargo/debug/agentos-media-plan _build/tools/agentos-media-plan
+
+export-media-plan: media-plan
+	@set -eu; umask 077; test -n "$$PRIVATE_OUT"; mkdir -m700 -- "$$PRIVATE_OUT"; \
+	install -m700 _build/tools/agentos-media-plan _build/tools/agentos-readback "$$PRIVATE_OUT/"; \
+	install -m600 LICENSE docs/qualification/jan02/usb-plan/OPERATOR.md "$$PRIVATE_OUT/"; \
+	cd "$$PRIVATE_OUT"; sha256sum agentos-media-plan agentos-readback LICENSE OPERATOR.md >SHA256SUMS; \
+	sha256sum --strict -c SHA256SUMS; sha256sum SHA256SUMS
+
+test-host: test-media-plan
+test-media-plan:
+	cargo test --locked --offline -p xtask --bin agentos-media-plan
+
+# No host devices or writer in this initrd. Check roles by path and the
+# size by serial separately, since Linux can enumerate USB drives in any order.
+.PHONY: test-media-plan-usb
+test-media-plan-usb: private override PLAN_CHECK := length==1 and (.[0] | .schema==1 and .inventory_only==true and \
+    ([.pc99,.pi5b,.setup] | map(.path)==["/dev/sdc","/dev/sda","/dev/sdb"] and \
+    (map(.sequence)|unique|length)==3 and all(.sequence>0) and \
+    (map({key:.serial,value:.bytes})|from_entries)=={"ONE":136315904,"TWO":251660288,"THREE":$$size}))
+test-media-plan-usb: test-media-plan media-plan
+	@set -eu; umask 077; \
+	lab=$$(mktemp -d /var/tmp/agentos-plan.XXXXXXXX); echo "Evidence: $$lab"; \
+	mkdir -p "$$lab/root/dev" "$$lab/root/sys" "$$lab/root/proc"; \
+	cp _build/tools/agentos-media-plan _build/tools/agentos-readback "$$lab/root/"; \
+	$(CC) -static -Wall -Wextra -Werror -O2 tools/media-writer/test-init.c -o "$$lab/root/init"; \
+	ldd "$$lab/root/agentos-media-plan" "$$lab/root/agentos-readback" | \
+	  awk '/=> \// {print $$3} $$1 ~ /^\// && $$1 !~ /:$$/ {print $$1}' | sort -u | xargs -r cp -L --parents -t "$$lab/root"; \
+	zstd -dc "$$USB_MODULE" >"$$lab/root/usb.ko"; kernel=$$(realpath "$$USB_KERNEL"); \
+	cd "$$lab"; (cd root && find . -print0 | cpio --null --quiet -o -H newc) >initrd; \
+	for scenario in distinct equal duplicate fixed readonly small; do \
+	  want=1; size=201327104; serial=THREE; removable=on; ro=off; \
+	  case $$scenario in \
+	    distinct) want=0;; equal) want=0; size=136315904;; \
+	    duplicate) serial=ONE; marker='ambiguous USB identity';; \
+	    fixed) removable=off; marker='USB inspection refused';; \
+	    readonly) ro=on; marker='is read-only';; \
+	    small) size=33554432; marker='invalid sequence or capacity';; \
+	  esac; \
+	  for disk in a b c; do printf 'preserve %s %s\n' "$$scenario" "$$disk" >"$$disk.raw"; done; \
+	  truncate -s 136315904 a.raw; truncate -s 251660288 b.raw; truncate -s "$$size" c.raw; \
+	  sha256sum a.raw b.raw c.raw >"$$scenario.sha256"; log="$$scenario.log"; \
+	  /usr/bin/timeout -k 3 35 qemu-system-x86_64 -enable-kvm -cpu host -m 1536 \
+	    -no-reboot -display none -serial stdio -monitor none -nic none \
+	    -kernel "$$kernel" -initrd initrd -append 'console=ttyS0 rootfstype=ramfs quiet panic=1 MEDIA_PLAN=1' \
+	    -device qemu-xhci -drive if=none,id=a,file=a.raw,format=raw -device usb-storage,drive=a,serial=ONE,removable=on \
+	    -drive if=none,id=b,file=b.raw,format=raw -device usb-storage,drive=b,serial=TWO,removable=on \
+	    -drive if=none,id=c,file=c.raw,format=raw,readonly=$$ro -device usb-storage,drive=c,serial=$$serial,removable=$$removable >"$$log" 2>&1; \
+	  sha256sum -c "$$scenario.sha256"; grep -F "plan-exit=$$want" "$$log"; \
+	  if test $$want = 0; then \
+	    grep '^{' "$$log" | jq -es --argjson size "$$size" '$(PLAN_CHECK)'; \
+	  else grep -F "$$marker" "$$log"; ! grep -q '^{' "$$log" || exit 1; fi; \
+	  printf '{"scenario":"%s","passed":true}\n' "$$scenario" >> results.jsonl; \
+	done
+
+.PHONY: export-menu-transfer test-menu-transfer
+test-host: test-menu-transfer test-media-unpack
+test-menu-transfer:
+	cargo test --locked --offline -p xtask --bin agentos-menu-kit
+
+export-menu-transfer: media-unpack
+	cargo build --locked --offline -p xtask --bin agentos-menu-kit
+	@set -eu; umask 077; test -n "$$MENU_DIR"; test -n "$$MENU_SHA256"; test -n "$$PRIVATE_OUT"; \
+	mkdir -m700 -- "$$PRIVATE_OUT"; out=$$(realpath "$$PRIVATE_OUT"); \
+	work=$$(mktemp -d "$$out/.work.XXXXXXXX"); trap 'rm -rf -- "$$work"' EXIT; \
+	root="$$work/files"; KIT_STAGE="$$root" _build/cargo/debug/agentos-menu-kit; \
+	$(MAKE) GUEST_OS=none LOCAL_SOURCE_OUT="$$work/src" export-local-installer-programs; \
+	install -m700 _build/tools/agentos-media "$$root/"; \
+	install -m600 LICENSE "$$work/src/setup-programs.tar" "$$root/"; \
+	cd "$$root"; sha256sum LICENSE START.md disks.sha256 agentos-media setup-programs.tar transfer/* >SHA256SUMS; \
+	tar --mtime=@0 --owner=0 --group=0 --numeric-owner --sort=name -cf "$$work/private.tar" .; \
+	ln "$$work/private.tar" "$$out/private.tar"; cd "$$out"; sha256sum private.tar
+
+.PHONY: export-ssh-menu-transfer
+export-ssh-menu-transfer:
+	cargo build --locked --offline -p xtask --bin agentos-menu-kit
+	@umask 077; _build/cargo/debug/agentos-menu-kit --ssh
+
+.PHONY: arm-release-uart-image
+arm-release-uart-image:
+	@set -eu; umask 077; : "$${ARM_PERIOD_OUT:?}"; root=$$(realpath "$$ARM_PERIOD_OUT"); \
+	out="$$root/release-uart"; mkdir "$$out"; \
+	cmp "$$root/stock/port.system" docs/qualification/jan01/arm-uart-period/stock.system; \
+	cp docs/qualification/jan01/arm-uart-period/uart.system "$$out/port.system"; \
+	$(MAKE) -j1 -f "$$root/release/release.mk" all port here="$(CURDIR)/boards/rpi5/" SDK="$$root/microkit-sdk-2.3.1" OUT="$$out" TARGET=qemu_virt_aarch64; \
+	sed -n '/^# CNode Details$$/,/^# Architecture Specific Details$$/{s/[[:space:]]*$$//;p;}' "$$out/port-report.txt" >"$$out/caps"; \
+	cd "$$root"; cmp release/caps release-uart/caps; \
+	for file in release/*.elf; do cmp "$$file" "release-uart/$${file#release/}"; done; \
+	echo "0ac7cfad488895f20e453b119532813268cb2f2e8f7e4c34d1852a31b0dc8309  release-uart/port.img" | sha256sum --strict -c -
+
+.PHONY: arm-release-uart-disk
+arm-release-uart-disk:
+	@set -eu; umask 077; : "$${ARM_DISK_INPUT:?}" "$${ARM_DISK_OUT:?}" "$${ARM_PERIOD_OUT:?}"; \
+	mkdir -m700 "$$ARM_DISK_OUT"; root=$$(realpath "$$ARM_DISK_OUT"); \
+	mkdir "$$root/port" "$$root/virtboot"; cp "$$ARM_DISK_INPUT/boot.tar.gz" "$$ARM_DISK_INPUT/pi.raw" "$$root/"; \
+	cp "$$ARM_PERIOD_OUT/release-uart/port.img" "$$root/port/agentos.img"; \
+	grep '  boot.tar.gz$$' boards/rpi5/inputs.sha256 >"$$root/pins"; \
+	grep '  pi.raw$$' boards/rpi5/rebuild.sha256 >>"$$root/pins"; \
+	cd "$$root"; echo '0ac7cfad488895f20e453b119532813268cb2f2e8f7e4c34d1852a31b0dc8309  port/agentos.img' >>pins; \
+	sha256sum --strict -c pins; tar xf boot.tar.gz -C virtboot --strip-components=1; \
+	$(MAKE) -C virtboot CROSS_COMPILE=aarch64-linux-gnu- qemu_arm64_defconfig; \
+	$(MAKE) -f "$(CURDIR)/boards/rpi5/media.mk" port-boot; \
+	cp virtboot/u-boot.bin port-boot.bin; mv pi.raw port.raw; \
+	mdel -i port.raw@@1048576 ::agentos.img; \
+	TZ=UTC SOURCE_DATE_EPOCH=1720396800 mcopy -i port.raw@@1048576 port/agentos.img ::agentos.img; \
+	sha256sum --strict -c "$(CURDIR)/docs/qualification/jan02/arm-release-disk/candidate.sha256"
+
+.PHONY: test-arm-release-disk test-arm-disk-clock test-arm-pair-affinity test-arm-pair-cores
+test-arm-release-disk test-arm-disk-clock test-arm-pair-affinity test-arm-pair-cores:
+	@set -eu; umask 077; : "$${MGMT_RESULT:?}" "$${MGMT_ARM:?}" "$${ARM_PERIOD_OUT:?}" "$${PC99_ADMIT_DISK:?}"; \
+	if test "$@" != test-arm-pair-affinity && test "$@" != test-arm-pair-cores; then : "$${ARM_DISK_OUT:?}"; fi; \
+	mkdir -m700 "$$MGMT_RESULT"; root=$$(realpath "$$MGMT_RESULT"); i=0; \
+	reader=clock; export ARM_CLOCK_SERIES=release; \
+	case "$@" in \
+	  test-arm-pair-affinity) a=narrow; b=full; ARM_CLOCK_SERIES=paired-affinity ;; \
+	  test-arm-pair-cores) a=full; b=two-cores; ARM_CLOCK_SERIES=two-cores ;; \
+	  test-arm-disk-clock) a=shared; b=split ;; \
+	  test-arm-release-disk) reader=disk; a=debug; b=release-uart ;; \
+	esac; \
+	for p in $$a $$b $$b $$a $$b $$a $$a $$b; do \
+	  i=$$((i+1)); image=$$p; rc=0; set --; \
+	  case "$$p" in \
+	    shared|split) image=release-uart ;; \
+	    narrow) image=debug; set -- taskset -c 0,2,4,6,8,10,12,14 ;; \
+	    full|two-cores) image=debug; set -- taskset -c 0-31 ;; \
+	  esac; \
+	  name=$$i-$$image; \
+	  ARM_DISK_PROFILE=$$p MGMT_RESULT="$$root/$$name" /usr/bin/timeout -k 10 300 "$$@" \
+	    cargo test --locked --offline -p xtask --test management -- --ignored --exact period::$${reader}::placement --nocapture >"$$root/$$name.log" 2>&1 || rc=$$?; \
+	  echo "$$rc" >"$$root/$$name.rc"; echo "$$name $$rc"; \
+	done; \
+	/usr/bin/timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact period::$${reader}::screen --nocapture; \
+	jq -e '.passed == true' "$$root/screen.json"
+
+.PHONY: test-arm-release-disk-refusal
+test-arm-release-disk-refusal:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact period::disk::refusals --nocapture
+	@jq -e '.passed == true and .physical == false' "$$MGMT_RESULT/result.json"
+
+# Keep images, enrollment credentials and the disk writer out of this kit.
+.PHONY: export-media-preparation export-management-operator
+export-media-preparation: media-readback
+export-media-preparation: private override KIT_BINS := agentos-media agentos-media-plan
+export-management-operator: private override KIT_BINS := agentos-place agentos-ssh agentos-console
+export-media-preparation: private override KIT_ARCHIVE := preparation.tar
+export-management-operator: private override KIT_ARCHIVE := operator.tar
+export-media-preparation export-management-operator:
+	@set -eu; : "$${PRIVATE_OUT:?set PRIVATE_OUT}"; \
+	RUSTFLAGS="$${RUSTFLAGS:-} --remap-path-prefix=$${CARGO_HOME:-$$HOME/.cargo}=/cargo --remap-path-prefix=$$PWD=/agentos" \
+	  cargo build --locked --offline --target-dir _build/preparation -p xtask $(addprefix --bin ,$(KIT_BINS))
+	@set -eu; umask 077; mkdir -m700 -- "$${PRIVATE_OUT:?set PRIVATE_OUT}"; \
+	out=$$(realpath "$$PRIVATE_OUT"); work=$$(mktemp -d "$$out/.kit.XXXXXXXX"); \
+	trap 'rm -rf -- "$$work"' EXIT; mkdir "$$work/files"; \
+	install -s -m700 $(addprefix _build/preparation/debug/,$(KIT_BINS)) $(if $(filter export-media-preparation,$@),_build/tools/agentos-readback) "$$work/files/"; \
+	for tool in "$$work/files"/agentos-*; do \
+	  if LC_ALL=C grep -aFq -e "$$PWD/" -e "$$HOME/" "$$tool"; then echo "Embedded builder path in $$tool" >&2; exit 1; fi; \
+	done; \
+	install -m600 LICENSE "$$work/files/"; \
+	if test "$@" = export-management-operator; then \
+	  install -m600 tools/management/OPERATOR.md "$$work/files/START.md"; \
+	else \
+	  install -m600 tools/media-writer/PREPARATION.md "$$work/files/START.md"; \
+	  install -m600 docs/qualification/jan02/usb-plan/OPERATOR.md "$$work/files/INVENTORY.md"; \
+	fi; cd "$$work/files"; sha256sum LICENSE START.md $(if $(filter export-media-preparation,$@),INVENTORY.md) agentos-* >SHA256SUMS; \
+	tar --mtime=@0 --owner=0 --group=0 --numeric-owner --sort=name -cf "$$work/$(KIT_ARCHIVE)" .; \
+	ln "$$work/$(KIT_ARCHIVE)" "$$out/$(KIT_ARCHIVE)"; cd "$$out"; sha256sum "$(KIT_ARCHIVE)"
+
+# Explicitly opt into the private, image-bearing version. Resolve and check
+# menu paths on the builder. The receiving side has no build dependencies.
+.PHONY: export-keyboard-preparation
+export-keyboard-preparation:
+	cargo build --locked --offline -p xtask --bin agentos-menu-kit
+	@set -eu; umask 077; : "$${MENU_DIR:?}" "$${MENU_SHA256:?}"; \
+	mkdir -m700 -- "$${PRIVATE_OUT:?set PRIVATE_OUT}"; out=$$(realpath "$$PRIVATE_OUT"); \
+	work=$$(mktemp -d "$$out/.kit.XXXXXXXX"); trap 'rm -rf -- "$$work"' EXIT; \
+	KIT_STAGE="$$work/files" _build/cargo/debug/agentos-menu-kit; \
+	mv "$$work/files/START.md" "$$work/files/KEYBOARD.md"; \
+	$(MAKE) GUEST_OS=none PRIVATE_OUT="$$work/tools" export-media-preparation; \
+	$(MAKE) GUEST_OS=none LOCAL_SOURCE_OUT="$$work/src" export-local-installer-programs; \
+	cd "$$work/files"; tar -xf "$$work/tools/preparation.tar"; sha256sum --strict -c SHA256SUMS; \
+	cp "$$work/src/setup-programs.tar" .; \
+	sha256sum KEYBOARD.md disks.sha256 setup-programs.tar transfer/* >>SHA256SUMS; \
+	tar --mtime=@0 --owner=0 --group=0 --numeric-owner --sort=name -cf "$$work/keyboard.tar" .; \
+	ln "$$work/keyboard.tar" "$$out/keyboard.tar"; cd "$$out"; sha256sum keyboard.tar
+
+# Rehearse the exported kit in scratch and a networkless Linux guest.
+# Inputs are a trusted fitted keyboard transfer with three distinct sizes.
+.PHONY: test-media-preparation
+test-media-preparation:
+	@set -eu; umask 077; lab=$$(mktemp -d /var/tmp/agentos-prep.XXXXXXXX); echo "Evidence: $$lab"; \
+	$(MAKE) GUEST_OS=none PRIVATE_OUT="$$lab/export" export-media-preparation; \
+	mkdir "$$lab/kit" "$$lab/root"; \
+	tar -xf "$$lab/export/preparation.tar" -C "$$lab/kit"; \
+	(cd "$$lab/kit" && sha256sum --strict -c SHA256SUMS); \
+	cp "$$lab/kit/agentos-media-plan" "$$lab/kit/agentos-readback" "$$lab/root/"; \
+	$(CC) -static -Wall -Wextra -Werror -O2 tools/media-writer/test-init.c -o "$$lab/root/init"; \
+	ldd "$$lab/root/agentos-media-plan" "$$lab/root/agentos-readback" | \
+	  awk '/=> \// {print $$3} $$1 ~ /^\// && $$1 !~ /:$$/ {print $$1}' | sort -u | xargs -r cp -L --parents -t "$$lab/root"; \
+	zstd -dc "$$USB_MODULE" >"$$lab/root/usb.ko"; kernel=$$(realpath "$$USB_KERNEL"); \
+	transfer=$$(realpath "$$TRANSFER_DIR"); cd "$$lab"; \
+	mkdir root/dev root/proc root/sys; (cd root && find . -print0 | cpio --null --quiet -o -H newc) >initrd; \
+	for role in pc99 pi5b setup; do \
+	  ./kit/agentos-media --setup-bytes "$$SETUP_BYTES" unpack "$$transfer" "$$TRANSFER_SHA256" \
+	    "$$PC99_BYTES" "$$PI5B_BYTES" "$$role" "$$lab/$$role.raw" >"$$role.json"; \
+	  jq -e --arg r "$$role" '.published==$$r and .diagnostic_only' "$$role.json"; \
+	done; \
+	pc=$$(jq -er .pc99 pc99.json); pi=$$(jq -er .pi5b pi5b.json); setup=$$(jq -er .setup setup.json); \
+	printf '%s  pc99.raw\n%s  pi5b.raw\n%s  setup.raw\n' "$$pc" "$$pi" "$$setup" >original.sha256; sha256sum -c original.sha256; \
+	for scenario in valid swapped damaged; do \
+	  p=$$pc; a=$$pi; log="$$scenario.log"; \
+	  if test "$$scenario" = swapped; then p=$$pi; a=$$pc; fi; \
+	  if test "$$scenario" = damaged; then \
+	    printf 'bad sector' | dd of=setup.raw conv=notrunc bs=1 seek=$$((SETUP_BYTES-512)) status=none; \
+	    test "$$(sha256sum setup.raw|cut -c1-64)" != "$$setup"; \
+	  fi; \
+	  sha256sum *.raw >"$$scenario.sha256"; \
+	  /usr/bin/timeout -k 3 50 qemu-system-x86_64 -enable-kvm -cpu host -m 1536 \
+	    -no-reboot -display none -serial stdio -monitor none -nic none \
+	    -kernel "$$kernel" -initrd initrd -append "console=ttyS0 rootfstype=ramfs quiet panic=1 MEDIA_PLAN=1 MEDIA_VERIFY=1 PC_SIZE=$$PC99_BYTES PI_SIZE=$$PI5B_BYTES SETUP_SIZE=$$SETUP_BYTES PC_PIN=$$p PI_PIN=$$a SETUP_PIN=$$setup" \
+	    -device qemu-xhci -drive if=none,id=a,file=pc99.raw,format=raw,readonly=on -device usb-storage,drive=a,serial=PC,removable=on \
+	    -drive if=none,id=b,file=pi5b.raw,format=raw -device usb-storage,drive=b,serial=PI,removable=on \
+	    -drive if=none,id=c,file=setup.raw,format=raw -device usb-storage,drive=c,serial=SETUP,removable=on >"$$log" 2>&1; \
+	  sha256sum -c "$$scenario.sha256"; \
+	  if test "$$scenario" = valid; then \
+	    grep -F 'plan-exit=0' "$$log"; \
+	    grep '^{' "$$log" | jq -es --arg pc "$$pc" --arg pi "$$pi" --arg setup "$$setup" \
+	      'length==1 and (.[0] | .verified==true and .sha256=={pc99:$$pc,pi5b:$$pi,setup:$$setup} and ([.inventory.pc99,.inventory.pi5b,.inventory.setup]|map(.serial))==["PC","PI","SETUP"])'; \
+	  else grep -F 'plan-exit=1' "$$log"; grep -F 'full readback refused' "$$log"; ! grep -q '^{' "$$log" || exit 1; fi; \
+	  printf '{"scenario":"%s","passed":true}\n' "$$scenario" >>results.jsonl; \
+	done
+
+# Standalone pre-boot experiment. Never repack the ordinary diagnostic in place.
+.PHONY: pc-consent-image test-pc-consent
+pc-consent-image:
+	@set -eu; umask 077; mkdir -m700 -- "$${CONSENT_OUT:?}"; \
+	out=$$(realpath "$$CONSENT_OUT"); work=$$(mktemp -d "$$out/.build.XXXXXXXX"); \
+	trap 'rm -rf -- "$$work"' EXIT; \
+	test -f "$${PC_REBUILT:?}" && test -f "$${GNU_EFI_SOURCE:?}"; \
+	cp "$$GNU_EFI_SOURCE" "$$work/headers.tar.gz"; cp "$$PC_REBUILT" "$$work/agentos-pc99.raw"; \
+	cp boards/installer/consent.c boards/installer/consent.sha256 boards/installer/pc-rebuild.sha256 "$$work/"; cd "$$work"; \
+	echo 'b03f559d7c9f21d2bf5fb1bc6e84da1e98345abe49f062a80d81255e73f280f8  headers.tar.gz' | sha256sum --strict -c -; \
+	tar xzf headers.tar.gz --strip-components=1; \
+	grep '  agentos-pc99.raw$$' pc-rebuild.sha256 | sha256sum --strict -c -; \
+	export TZ=UTC SOURCE_DATE_EPOCH=1720396800; esp=agentos-pc99.raw@@1048576; \
+	mcopy -i "$$esp" ::/EFI/BOOT/BOOTX64.EFI agentos-pc99.efi; \
+	grep '  agentos-pc99.efi$$' pc-rebuild.sha256 | sha256sum --strict -c -; \
+	printf '%s\n' '.section .rdata,"dr"' '.balign 8' '.global payload, payload_end' 'payload:' '.incbin "agentos-pc99.efi"' 'payload_end:' >payload.s; \
+	clang --target=x86_64-windows-gnu -ffreestanding -fshort-wchar -Wall -Werror -O2 -Iinc -Iinc/x86_64 -c consent.c -o consent.obj; \
+	clang --target=x86_64-windows-gnu -c payload.s -o payload.obj; \
+	lld-link /subsystem:efi_application /entry:efi_main /nodefaultlib /timestamp:0 /out:BOOTX64.EFI consent.obj payload.obj; \
+	mformat -i "$$esp" -N 0x414f5335 -T 131072 -F ::; mmd -i "$$esp" ::/EFI ::/EFI/BOOT; \
+	mcopy -i "$$esp" BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI; \
+	mcopy -i "$$esp" ::/EFI/BOOT/BOOTX64.EFI check.efi; cmp BOOTX64.EFI check.efi; \
+	sgdisk -v agentos-pc99.raw; mv agentos-pc99.raw consent.raw; sha256sum --strict -c consent.sha256; \
+	ln consent.raw "$$out/consent.raw"; cd "$$out"; sha256sum consent.raw
+
+test-pc-consent: pc-consent-image
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 360 cargo test --locked --offline -p xtask --test management -- --ignored --exact display::consent::boot --nocapture
+	@jq -e '.passed and .same_inode and .physical == false and (.trials|map(.marker)) == [true,false,false,false,false,true]' "$$MGMT_RESULT/result.json"
+
+.PHONY: test-fitted-partitions fit-pc-consent
+test-fitted-partitions:
+	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::fit_setup::corrupt_backup local::fit_setup::distinct_layouts
+
+fit-pc-consent:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 15 5400 cargo test --locked --offline -p xtask --test management -- --ignored --exact display::consent::fitted --nocapture
+	@jq -e '.passed and .physical == false and .refused.marker == false and .granted.marker == true' "$$MGMT_RESULT/result.json"
+
+.PHONY: test-pc-consent-display
+test-pc-consent-display:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	SSH_RECHECK_FIT=1 /usr/bin/timeout -k 10 240 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::consent_display --nocapture
+	@jq -e '.passed and .physical == false and .revoked and (.capture.frames | length) == 2' "$$MGMT_RESULT/result.json"
+
+.PHONY: test-trace-fifohalf qualification-trace-fifohalf-live
+qualification-trace-fifohalf-live: test-trace-fifohalf
+test-trace-fifohalf: test-trace-fifo25
+	@set -eu; dir=docs/qualification/jan02; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	gzip -dc "$$dir/trace-fifo25/trial.patch.gz" | sed \
+	-e 's@1000/25000 1000/25000 1000/25000@1000/25000 500/12500 1000/25000@g' \
+	-e 's/^+                sc_budget = 1000u;/+                sc_budget = pd->self_svc_id == SVC_ID_SERIAL ? 500u : 1000u;/' \
+	-e 's/^+                sc_period = 25000u;/+                sc_period = pd->self_svc_id == SVC_ID_SERIAL ? 12500u : 25000u;/' \
+	-e 's/^+                sc_budget == 1000u/+                sc_budget == (pd->self_svc_id == SVC_ID_SERIAL ? 500u : 1000u)/' \
+	-e 's/^+                sc_period == 25000u/+                sc_period == (pd->self_svc_id == SVC_ID_SERIAL ? 12500u : 25000u)/' \
+	>"$$work/expected"; gzip -dc "$$dir/trace-fifohalf/trial.patch.gz" >"$$work/trial"; \
+	cmp "$$work/expected" "$$work/trial"; git apply --check "$$work/trial"
+
+.PHONY: qualification-trace-fifohalf-replay qualification-trace-fifohalf-screen
+qualification-trace-fifohalf-screen: export FIFOHALF_SCREEN := 1
+qualification-trace-fifohalf-replay qualification-trace-fifohalf-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan02/trace-fifohalf
+qualification-trace-fifohalf-replay qualification-trace-fifohalf-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::fifohalf_rotation
+qualification-trace-fifohalf-replay qualification-trace-fifohalf-screen: test-trace-fifohalf
+
+# Retrieve historical SDK source candidates without changing submodule refs.
+.PHONY: fetch-pi-sdk-sources
+fetch-pi-sdk-sources:
+	@set -eu; umask 077; mkdir -- "$${PI_SDK_SOURCES:?set PI_SDK_SOURCES}"; \
+	pins="$(CURDIR)/docs/qualification/jan01/usb-rebuild/sdk-sources.sha256"; \
+	cd "$$PI_SDK_SOURCES"; work=$$(mktemp -d .fetch.XXXXXXXX); trap 'rm -rf -- "$$work"' EXIT; \
+	curl -q -fsSL --max-time 60 --max-filesize 65536 --proto '=https' \
+	  https://raw.githubusercontent.com/seL4/microkit-manifest/62206754f47f485aa5ad1604808463bb26fd53d9/default.xml -o "$$work/default.xml"; \
+	for project in microkit sel4; do \
+	  case "$$project" in \
+	    microkit) repo=microkit; rev=ec86afdcd662b5976d11d4994acf1b11a2979882;; \
+	    sel4) repo=seL4; rev=6e7c3b733d296cfd88d5fbf635c96e447a882374;; \
+	  esac; \
+	  git init --bare -q "$$work/$$project.git"; \
+	  GIT_TERMINAL_PROMPT=0 timeout -k 5 180 git -C "$$work/$$project.git" fetch --no-tags --depth=1 "https://github.com/seL4/$$repo.git" "$$rev"; \
+	  git -C "$$work/$$project.git" archive --format=tar --prefix="$$project/" "$$rev" >"$$work/$$project.tar"; \
+	done; (cd "$$work" && sha256sum --strict -c "$$pins"); \
+	mv "$$work/microkit.tar" "$$work/sel4.tar" "$$work/default.xml" .
+
+# Run the authenticated upstream SDK build in a fresh private directory.
+# Keep payload identity and strict SDK verification separate.
+pi_sdk_checks := compare-pi-sdk-rebuild verify-pi-sdk-rebuild compare-pi-sdk-paths verify-pi-sdk-layout verify-pi-admission-image
+.PHONY: $(pi_sdk_checks)
+compare-pi-sdk-rebuild verify-pi-sdk-rebuild: private pi_sdk_case := standard
+compare-pi-sdk-paths: private pi_sdk_case := paths
+verify-pi-sdk-layout verify-pi-admission-image: private pi_sdk_case := board_layout
+$(pi_sdk_checks):
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	timeout -k 10 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::pi_notices::sdk::$(pi_sdk_case) --nocapture
+	@jq -e '.build_completed == true' "$$MGMT_RESULT/result.json"
+	@jq -e '.files | length == 6' "$$MGMT_RESULT/comparison.json"
+	@if test "$(pi_sdk_case)" = board_layout; then jq -e '.layout == "board" and .payload.identical == true and .payload.reference == .reference_substitutions.none' "$$MGMT_RESULT/comparison.json"; fi
+	@if test "$@" = verify-pi-sdk-rebuild || test "$@" = verify-pi-sdk-layout; then jq -e '.exact == true' "$$MGMT_RESULT/comparison.json"; fi
+
+.PHONY: test-pi-sdk-comparison
+test-pi-sdk-comparison:
+	timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::pi_notices::sdk::detect_changes --nocapture
+
+.PHONY: rebuild-pi-source-disk
+rebuild-pi-source-disk:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::pi_notices::sdk::disk::source_disk --nocapture
+	@jq -e '.passed == true and .prebuilt_sdk == false and (.verified | length == 10)' "$$MGMT_RESULT/result.json"
+
+# Keep the historical kernel compilers scoped to sdk-candidate. Host and
+# root-task builds use the usual toolchain. No installed SDK supplies files.
+.PHONY: rebuild-pc-source-disk
+rebuild-pc-source-disk:
+	@set -eu; umask 077; \
+	test -z "$${AGENTOS_BUNDLE_SIGNING_KEY-}$${AGENTOS_MOK_SIGNING_KEY-}"; \
+	mkdir -- "$${MGMT_RESULT:?set MGMT_RESULT}"; out=$$(realpath "$$MGMT_RESULT"); \
+	printf '%s\n' '{"passed":false,"error":"incomplete"}' > "$$out/result.json"; \
+	case "$$out" in *' '*) echo "Use a path without spaces"; exit 1;; esac; \
+	sdk="microkit-sdk-$(SDK_CANDIDATE_VERSION)"; \
+	(if test -n "$${PC_SDK_BIN-}"; then export PATH="$$PC_SDK_BIN:$$PATH"; fi; \
+	  if test -n "$${PC_SDK_LIB-}"; then export LD_LIBRARY_PATH="$$PC_SDK_LIB$${LD_LIBRARY_PATH:+:$$LD_LIBRARY_PATH}"; fi; \
+	  /usr/bin/timeout -k 10 600 make GUEST_OS=none sdk-candidate \
+	  SDK_CANDIDATE_DIR="$$out/candidate") >"$$out/sdk.log" 2>&1; \
+	/usr/bin/timeout -k 10 180 make GUEST_OS=none sdk-candidate-package \
+	  SEL4_SDK="$$out/candidate/microkit/release/$$sdk" SDK_CANDIDATE_PACKAGE_DIR="$$out/package" >"$$out/package.log" 2>&1; \
+	(cd "$$out/package" && printf '%s  agentos-sdk-targets.tar.gz\n' '$(SDK_CANDIDATE_ARCHIVE_SHA256)' | sha256sum --strict -c -); \
+	pins="$(CURDIR)/docs/qualification/jan01/usb-pcbuild"; \
+	(cd "$$out/package/stage/$$sdk" && sha256sum --strict -c "$$pins/sdk.sha256") >"$$out/files.log"; \
+	/usr/bin/timeout -k 10 180 make GUEST_OS=none export-pc-sources \
+	  SEL4_SDK="$$out/package/stage/$$sdk" PC_SOURCE_OUT="$$out/kit" >"$$out/export.log" 2>&1; \
+	cd "$$out/kit"; sha256sum --strict -c "$$pins/SHA256SUMS"; \
+	mkdir "$$out/work"; env -u TAR_OPTIONS tar xf pc-sources.tar.zst -C "$$out/work"; \
+	env -u MAKEFLAGS -u MAKEOVERRIDES -u MFLAGS -u GNUMAKEFLAGS -u SEL4_SDK -u MICROKIT_SDK \
+	  /usr/bin/timeout -k 10 600 make -C "$$out/work" -j4 >"$$out/disk.log" 2>&1; \
+	cd "$$out/work/build"; sha256sum --strict -c "$(CURDIR)/boards/installer/pc-rebuild.sha256"; \
+	sha256sum agentos-pc99.raw agentos-pc99.efi boot/sel4_32.elf > "$$out/disk.sha256"; \
+	jq -n --arg sdk '$(SDK_CANDIDATE_ARCHIVE_SHA256)' --arg disk "$$(awk 'NR==1{print $$1}' "$$out/disk.sha256")" \
+	  '{passed:true,physical:false,development_key:true,sdk_sha256:$$sdk,disk_sha256:$$disk}' >"$$out/verified.json"; \
+	mv "$$out/verified.json" "$$out/result.json"
+
+.PHONY: fetch-pc-grub rebuild-pc-efi
+fetch-pc-grub rebuild-pc-efi:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	@/usr/bin/timeout -k 10 1800 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::sources::grub::$(if $(filter fetch-pc-grub,$@),fetch,build) --nocapture
+	@jq -e '.passed == true and (.packages|length)==2 and (.files|length)==14' "$$MGMT_RESULT/result.json"
+	@if test "$@" = rebuild-pc-efi; then set -e; grep "  agentos-pc99.efi$$" boards/installer/pc-rebuild.sha256 | (cd "$$MGMT_RESULT" && sha256sum --strict -c -); cd "$$MGMT_RESULT/notices"; sha256sum --strict -c SHA256SUMS; fi
+
+# Opt in separately. No host device is opened when building this archive.
+.PHONY: export-setup-writer
+export-setup-writer: media-writer
+	@set -eu; umask 077; mkdir -m700 -- "$${PRIVATE_OUT:?set PRIVATE_OUT}"; \
+	out=$$(realpath "$$PRIVATE_OUT"); work=$$(mktemp -d "$$out/.writer.XXXXXXXX"); \
+	trap 'rm -rf -- "$$work"' EXIT; mkdir "$$work/files"; \
+	install -s -m700 _build/tools/agentos-write "$$work/files/"; \
+	install -m600 LICENSE tools/media-writer/writer.c tools/media-writer/WRITER.md "$$work/files/"; \
+	cd "$$work/files"; sha256sum LICENSE WRITER.md writer.c agentos-write >SHA256SUMS; \
+	tar --mtime=@0 --owner=0 --group=0 --numeric-owner --sort=name -cf "$$work/writer.tar" .; \
+	ln "$$work/writer.tar" "$$out/writer.tar"; cd "$$out"; sha256sum writer.tar
+
+.PHONY: qualification-trace-fifo-drain-live
+qualification-trace-fifo-drain-live qualification-trace-fifo-drain-replay: test-trace-fifo-drain
+.PHONY: test-trace-fifo-drain qualification-trace-fifo-drain-replay
+qualification-trace-fifo-drain-replay: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan02/trace-fifo-drain
+qualification-trace-fifo-drain-replay: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::fifo_drain::rotation
+test-trace-fifo-drain: test-trace-fifohalf
+	@set -eu; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	dir="$(CURDIR)/docs/qualification/jan02"; probe="$$dir/trace-fifo-drain"; \
+	gzip -dc "$$probe/probe.patch.gz" >"$$work/probe"; \
+	for v in fifo25 fifohalf; do \
+	  gzip -dc "$$dir/trace-$$v/trial.patch.gz" >"$$work/base"; \
+	  gzip -dc "$$probe/$$v.patch.gz" >"$$work/combined"; \
+	  for which in base combined; do \
+	    tree="$$work/$$v/$$which"; mkdir -p "$$tree"; \
+	    cp --parents kernel/agentos-root-task/include/contracts/child_spawn_contract.h \
+	      kernel/agentos-root-task/src/main.c services/log-drain/log_drain.c services/serial-mux/serial_pd.c \
+	      tests/child-spawn/parent_pd.c tests/platform/test_serial_stall.c xtask/src/cmd_test.rs "$$tree"; \
+	    (cd "$$tree" && git apply "$$work/$$which"); \
+	  done; \
+	  (cd "$$work/$$v/base" && git apply "$$work/probe"); \
+	  diff -r "$$work/$$v/base" "$$work/$$v/combined"; \
+	done; echo "PASS: same grouped WRITE probe on both FIFO profiles"
+
+.PHONY: qualification-cm5-native-slots
+qualification-cm5-native-slots:
+	@$(cm5_private_tree); \
+	gzip -dc docs/qualification/jan02/cm5-slot-audit/probe.patch.gz >"$$work/probe"; \
+	for mode in extra missing scan restored; do \
+		case "$$mode" in extra) inject=1;; missing) inject=2;; scan) inject=0;; esac; \
+		if test "$$mode" != restored; then \
+			sed "s/inject_slot_fault = 0/inject_slot_fault = $$inject/" "$$work/probe" >"$$work/current"; \
+			git apply "$$work/current"; \
+		fi; \
+		log="$$out/$$mode.log"; rc=0; \
+		/usr/bin/timeout -k 15 600 $(MAKE) GUEST_OS=none qualification-cm5-native >"$$log" 2>&1 || rc=$$?; \
+		echo "$$rc" >"$$out/$$mode.rc"; \
+		cp "$$(sed -n 's/^.*QEMU stderr: \(.*\)\.qemu\.stderr$$/\1.log/p' "$$log")" "$$out/$$mode.serial"; \
+		sha256sum _build/qemu_virt_aarch64/agentos.img _build/qemu_virt_aarch64/child_spawn_child.elf >"$$out/$$mode.sha256"; \
+		if test "$$mode" != restored; then git apply -R "$$work/current"; fi; \
+		echo "$$mode make_rc=$$rc"; \
+	done; \
+	$(MAKE) GUEST_OS=none check-cm5-native-slots SLOT_RESULTS="$$out"
+
+cm5_slot_archive := docs/qualification/jan02/cm5-slot-audit
+.PHONY: check-cm5-native-slots qualification-cm5-native-slots-replay
+check-cm5-native-slots:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf -- "$$tmp"' EXIT; \
+	cp $(cm5_slot_archive)/steps "$$tmp/expected"; cd "$${SLOT_RESULTS:?}"; \
+	for mode in extra missing scan restored; do \
+		serial="$$mode.serial"; rc=$$(cat "$$mode.rc"); \
+		case "$$mode" in \
+			extra) denial='extra slot 63';; missing) denial='missing slot 11';; \
+			scan|restored) denial=;; \
+		esac; \
+		if test -n "$$denial"; then \
+			test "$$rc" = 2; peers=4; \
+			test "$$(grep -Fc '[child-spawn-parent] FAIL' "$$serial")" = 1; \
+			grep -Fxq "[child-spawn-parent] FAIL $$denial unwound" "$$serial"; \
+			! grep -Eq 'native-stencil |complete CNode scans|tiles verified|peer 005 |expected withheld-page fault verified' "$$serial" || exit 1; \
+		else \
+			test "$$rc" = 0; peers=100; \
+			grep -Fxq '[child-spawn-parent] native 4 denied 96 tiles verified' "$$serial"; \
+			grep -Fxq '[rt] child-spawn: expected withheld-page fault verified' "$$serial"; \
+			grep '^native-stencil ' "$$serial" >"$$tmp/steps"; cmp "$$tmp/expected" "$$tmp/steps"; \
+			! grep -Fq '[child-spawn-parent] FAIL' "$$serial" || exit 1; \
+			if test "$$mode" = scan; then \
+				test "$$(grep -Fxc '[child-spawn-parent] 100 complete CNode scans' "$$serial")" = 1; \
+			else ! grep -Fq 'complete CNode scans' "$$serial" || exit 1; fi; \
+		fi; \
+		seq -f '%03g' 1 "$$peers" >"$$tmp/order"; \
+		sed -n 's/^.*peer \([0-9]*\) status ok$$/\1/p' "$$serial" >"$$tmp/seen"; cmp "$$tmp/order" "$$tmp/seen"; \
+		test "$$(wc -l <"$$mode.sha256")" = 2; \
+		grep -E '^[0-9a-f]{64}  _build/qemu_virt_aarch64/agentos[.]img$$' "$$mode.sha256" >>"$$tmp/images"; \
+		grep -E '^[0-9a-f]{64}  _build/qemu_virt_aarch64/child_spawn_child[.]elf$$' "$$mode.sha256" >>"$$tmp/children"; \
+		echo "$$mode make_rc=$$rc checked"; \
+	done; \
+	test "$$(sort -u "$$tmp/images" | wc -l)" = 4; test "$$(sort -u "$$tmp/children" | wc -l)" = 1
+
+qualification-cm5-native-slots-replay:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf -- "$$tmp"' EXIT; \
+	for mode in extra missing scan restored; do \
+		gzip -dc "$(cm5_slot_archive)/$$mode.serial.gz" >"$$tmp/$$mode.serial"; \
+		cp "$(cm5_slot_archive)/$$mode.rc" "$(cm5_slot_archive)/$$mode.sha256" "$$tmp/"; \
+	done; \
+	check() { $(MAKE) GUEST_OS=none check-cm5-native-slots SLOT_RESULTS="$$tmp"; }; \
+	reject() { file="$$tmp/$$1"; mv "$$file" "$$tmp/original"; sed "$$2" "$$tmp/original" >"$$file"; \
+		if check >/dev/null 2>&1; then echo "accepted mutation $$1 $$2"; exit 1; fi; mv "$$tmp/original" "$$file"; }; \
+	check; \
+	reject extra.serial 's/extra slot 63/extra slot 62/'; \
+	reject missing.serial 's/missing slot 11/missing slot 10/'; \
+	reject scan.serial 's/100 complete/99 complete/'; \
+	reject restored.serial 's/peer 010/peer 009/'; \
+	reject restored.serial 's/944590/944591/'; \
+	reject scan.sha256 '2s/^./0/'; reject extra.rc 's/2/0/'; \
+	echo 'Seven CNode evidence mutations rejected'
+qualification-trace-fifo3-live: test-trace-fifo3
+.PHONY: test-trace-fifo3 qualification-trace-fifo3-replay qualification-trace-fifo3-screen
+test-trace-fifo3: test-trace-fifo25
+	@set -eu; dir=docs/qualification/jan02; work=$$(mktemp -d); trap 'rm -rf -- "$$work"' EXIT; \
+	files='$(trace_fifo_sources)'; \
+	for v in fifo25 fifo3; do \
+		mkdir "$$work/$$v"; cp --parents $$files "$$work/$$v"; \
+		gzip -dc "$$dir/trace-$$v/trial.patch.gz" | patch -s -p1 -F0 -d "$$work/$$v"; \
+	done; \
+	gzip -dc "$$dir/trace-fifo3/delta.patch.gz" | patch -s -p1 -F0 -d "$$work/fifo25"; \
+	diff -r "$$work/fifo25" "$$work/fifo3"; echo "PASS: serial refill delta over FIFO25"
+
+qualification-trace-fifo3-screen: export FIFO3_SCREEN := 1
+qualification-trace-fifo3-replay qualification-trace-fifo3-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan02/trace-fifo3
+qualification-trace-fifo3-replay qualification-trace-fifo3-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::fifo3_rotation
+qualification-trace-fifo3-replay qualification-trace-fifo3-screen: test-trace-fifo3
+
+.PHONY: pair-console-watch test-pair-console-watch
+pair-console-watch:
+	@cargo build -q --locked --offline -p xtask --bin agentos-console --bin agentos-ssh
+	@exec _build/cargo/debug/agentos-console --pair-watch
+test-pair-console-watch:
+	/usr/bin/timeout -k 10 180 cargo test --locked --offline -p xtask --test pair_console -- --ignored --exact watch --nocapture
+
+.PHONY: test-pair-console-cut
+test-pair-console-cut:
+	/usr/bin/timeout -k 10 150 cargo test --locked --offline -p xtask --test pair_console -- --ignored --exact transport::cut --nocapture
+.PHONY: test-trace-fifo28 qualification-trace-fifo28-live
+qualification-trace-fifo28-live: test-trace-fifo28
+test-trace-fifo28: test-trace-fifohalf
+	@set -eu; dir=docs/qualification/jan02; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	gzip -dc "$$dir/trace-fifohalf/trial.patch.gz" | sed \
+	-e 's|500/12500|1120/28000|g' -e 's/? 500u :/? 1120u :/g' -e 's/? 12500u :/? 28000u :/g' \
+	>"$$work/expected"; gzip -dc "$$dir/trace-fifo28/trial.patch.gz" >"$$work/trial"; \
+	cmp "$$work/expected" "$$work/trial"; git apply --check "$$work/trial"
+.PHONY: qualification-trace-fifo28-replay qualification-trace-fifo28-screen
+qualification-trace-fifo28-screen: export FIFO28_SCREEN := 1
+qualification-trace-fifo28-replay qualification-trace-fifo28-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan02/trace-fifo28
+qualification-trace-fifo28-replay qualification-trace-fifo28-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::fifo28_rotation
+qualification-trace-fifo28-replay qualification-trace-fifo28-screen: test-trace-fifo28
+
+.PHONY: test-installer-offline
+test-installer-offline:
+	@test -n "$$RECEIVED" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::inventory::offline_keyboard --nocapture
+	@test -s "$$MGMT_RESULT/verified-pi5b.png" && jq -e '.passed and (.targets | length == 2)' "$$MGMT_RESULT/result.json"

@@ -1,0 +1,4 @@
+Only assemble a private kit from a checked local image and the actual
+successful keyboard receipt. Bind both board archives and full target
+hashes to the trusted provision receipt. Reject mismatched evidence,
+altered archives and the wrong installer. No publication to a release.

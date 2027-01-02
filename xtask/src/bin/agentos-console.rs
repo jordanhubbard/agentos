@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//! Fetch private console frames from the dedicated loopback manager.
+//! Fetch private console frames from the dedicated SSH manager.
+#[path = "place/address.rs"]
+mod address;
 use anyhow::{ensure, Context, Result};
-use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
     env,
@@ -19,68 +20,9 @@ use std::{
 #[path = "console_io/display.rs"]
 mod display;
 
-const SEG: u64 = 1 << 20;
-const LIMIT: u64 = SEG * 2 + 512;
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Capture {
-    rotations: u64,
-    target_start: u64,
-    discarded_bytes: u64,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Frame {
-    schema: u8,
-    boot_id: String,
-    capture: Capture,
-    length: u64,
-    offset: Option<u64>,
-    skipped: Option<u64>,
-}
-
-impl Frame {
-    fn first(&self) -> u64 {
-        self.offset.unwrap_or(self.capture.discarded_bytes)
-    }
-    fn end(&self) -> u64 {
-        self.first() + self.length
-    }
-}
-
-fn parse(data: &[u8]) -> Result<Frame> {
-    let split = data
-        .iter()
-        .position(|b| *b == b'\n')
-        .context("missing header")?;
-    ensure!(split < 512);
-    let f: Frame =
-        serde_json::from_slice(&data[..split]).map_err(|_| anyhow::anyhow!("bad header"))?;
-    // The ID becomes a remote shell argument. Only canonical UUIDs can pass.
-    ensure!(
-        f.boot_id.len() == 36
-            && f.boot_id.bytes().enumerate().all(|(i, b)| match i {
-                8 | 13 | 18 | 23 => b == b'-',
-                _ => matches!(b,b'0'..=b'9'|b'a'..=b'f'),
-            })
-    );
-    let c = &f.capture;
-    ensure!(c.rotations.checked_mul(SEG) == Some(c.target_start));
-    ensure!(c.discarded_bytes == c.target_start.saturating_sub(SEG));
-    ensure!(f.length == (data.len() - split - 1) as u64 && f.length <= SEG * 2);
-    match (f.schema, f.offset, f.skipped) {
-        (1, None, None) => {}
-        (2, Some(at), Some(loss)) => {
-            ensure!(at >= c.discarded_bytes && loss <= at && (loss == 0 || at == c.discarded_bytes))
-        }
-        _ => anyhow::bail!("invalid cursor fields"),
-    }
-    let end = f.first().checked_add(f.length).context("offset overflow")?;
-    ensure!(end >= c.target_start && end - c.target_start <= SEG);
-    Ok(f)
-}
+#[path = "console_io/wire.rs"]
+mod wire;
+use wire::{bounded, parse, Frame, SEG};
 
 fn validate(data: &[u8], previous: Option<&Frame>) -> Result<Frame> {
     let frame = parse(data)?;
@@ -98,13 +40,6 @@ fn validate(data: &[u8], previous: Option<&Frame>) -> Result<Frame> {
         ensure!(frame.schema == 1);
     }
     Ok(frame)
-}
-
-fn bounded(reader: impl Read) -> Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    reader.take(LIMIT + 1).read_to_end(&mut bytes)?;
-    ensure!(bytes.len() <= LIMIT as usize, "oversized frame");
-    Ok(bytes)
 }
 
 fn samples(count: &str) -> Result<u16> {
@@ -259,7 +194,8 @@ fn audit(
 fn main() -> Result<()> {
     if env::args_os().count() == 2 {
         match env::args_os().nth(1).as_deref() {
-            Some(arg) if arg == "--send-display" => return display::send(),
+            Some(arg) if arg == "--send-display" => return display::send(false),
+            Some(arg) if arg == "--pack-display" => return display::send(true),
             Some(arg) if arg == "--extract-display" => return display::extract(),
             _ => {}
         }
@@ -276,6 +212,7 @@ fn main() -> Result<()> {
             "prior frame digest mismatch"
         );
     }
+    let mut pair = None;
     let watch = match args.next() {
         None => None,
         Some(arg) if arg == "--audit" && args.next().is_none() => {
@@ -294,12 +231,14 @@ fn main() -> Result<()> {
             writeln!(std::io::stdout().lock(), "{summary}")?;
             return Ok(());
         }
-        Some(arg) if arg == "--watch" && args.next().is_none() => Some(watch_limits(
-            &env::var("MGMT_SAMPLES")?,
-            &env::var("MGMT_INTERVAL_SECONDS")?,
-        )?),
+        Some(arg) if (arg == "--watch" || arg == "--pair-watch") && args.next().is_none() => {
+            if arg == "--pair-watch" {
+                pair = Some(PairWatch::load(prior.as_deref())?);
+            }
+            Some(watch_limits(&env::var("MGMT_SAMPLES")?, &env::var("MGMT_INTERVAL_SECONDS")?)?)
+        }
         _ => anyhow::bail!(
-            "usage: agentos-console [--watch|--audit|--send-display|--extract-display]"
+            "usage: agentos-console [--watch|--pair-watch|--audit|--send-display|--pack-display|--extract-display]"
         ),
     };
     ensure!(
@@ -327,6 +266,7 @@ fn main() -> Result<()> {
                     OsStr::new(&format!("{index:03}")),
                     previous.as_ref(),
                     Some(&mut hash),
+                    pair.as_ref(),
                 )
                 .with_context(|| format!("capture {index:03} failed"))?,
             );
@@ -338,21 +278,98 @@ fn main() -> Result<()> {
             dest.file_name().context("archive name")?,
             previous.as_ref(),
             None,
+            None,
         )?;
     }
     Ok(())
 }
 
-fn fetch(
-    archive: &Archive,
-    name: &OsStr,
-    previous: Option<&Frame>,
-    hash: Option<&mut Sha256>,
-) -> Result<Frame> {
-    archive.check()?;
-    let request = match previous {
-        Some(p) => format!("aos-capture {} {}", p.boot_id, p.end()),
-        None => "aos-capture".into(),
+fn capture_request(selector: Option<&str>, previous: Option<&Frame>) -> Result<String> {
+    let mut command = String::from("aos-capture");
+    if let Some(selector) = selector {
+        let (slot, serial) = selector
+            .split_once(':')
+            .context("expected MGMT_USB=slot:serial")?;
+        // OpenSSH passes this string to the manager's root shell.
+        ensure!(
+            matches!(slot, "0" | "1")
+                && (1..=64).contains(&serial.len())
+                && serial
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')),
+            "invalid MGMT_USB selector"
+        );
+        command.push_str(&format!(" --usb {slot} {serial}"));
+    }
+    if let Some(p) = previous {
+        command.push_str(&format!(" {} {}", p.boot_id, p.end()));
+    }
+    Ok(command)
+}
+
+// Keep a fixed selection throughout the watch. The sibling client
+// reopens the current private manifest for each fresh SSH connection.
+struct PairWatch {
+    state: PathBuf,
+    role: String,
+    boot: String,
+}
+
+impl PairWatch {
+    fn load(prior: Option<&[u8]>) -> Result<Self> {
+        let state = PathBuf::from(env::var("PAIR_STATE")?);
+        let role = env::var("PAIR_ROLE")?;
+        let boot = env::var("PAIR_BOOT")?;
+        ensure!(
+            state.is_absolute()
+                && matches!(role.as_str(), "arm-runtime" | "pc-runtime")
+                && wire::valid_boot(&boot),
+            "invalid pair selection"
+        );
+        ensure!(
+            env::var_os("PAIR_OFFSET").is_none() && env::var_os("MGMT_USB").is_none(),
+            "pair watch takes its cursor from MGMT_PREVIOUS only"
+        );
+        if let Some(bytes) = prior {
+            ensure!(
+                env::var_os("MGMT_PREVIOUS_SHA256").is_some(),
+                "pin the previous pair frame"
+            );
+            ensure!(parse(bytes)?.boot_id == boot, "different prior boot");
+        }
+        Ok(Self { state, role, boot })
+    }
+
+    fn command(&self, previous: Option<&Frame>) -> Result<Command> {
+        let mut command = Command::new("/usr/bin/timeout");
+        command
+            .env_clear()
+            .env("PAIR_BOOT", &self.boot)
+            .args(["-k", "2", "15"])
+            .arg(env::current_exe()?.with_file_name("agentos-ssh"))
+            .arg("--pair")
+            .arg(&self.state)
+            .arg(&self.role)
+            .arg("capture-reviewed");
+        if let Some(frame) = previous {
+            command.env("PAIR_OFFSET", frame.end().to_string());
+        }
+        Ok(command)
+    }
+}
+
+fn management_command(previous: Option<&Frame>) -> Result<Command> {
+    let usb = env::var_os("MGMT_USB");
+    let request = capture_request(
+        usb.as_deref()
+            .map(|v| v.to_str().context("invalid MGMT_USB encoding"))
+            .transpose()?,
+        previous,
+    )?;
+    let address = match env::var("MGMT_ADDRESS") {
+        Ok(ip) => address::validate(ip.parse()?)?,
+        Err(env::VarError::NotPresent) => std::net::Ipv4Addr::LOCALHOST,
+        Err(e) => return Err(e.into()),
     };
     let port = env::var("MGMT_PORT")?.parse::<u16>()?;
     ensure!(port > 0);
@@ -364,7 +381,8 @@ fn fetch(
                 .all(|b| b.is_ascii_alphanumeric() || b"/_.-".contains(&b)),
         "use an absolute known_hosts path with simple components"
     );
-    let mut child = Command::new("timeout")
+    let mut command = Command::new("timeout");
+    command
         .args([
             "-k",
             "2",
@@ -386,7 +404,24 @@ fn fetch(
         .arg(env::var("MGMT_IDENTITY")?)
         .arg("-p")
         .arg(port.to_string())
-        .args(["root@127.0.0.1", &request])
+        .arg(format!("root@{address}"))
+        .arg(&request);
+    Ok(command)
+}
+
+fn fetch(
+    archive: &Archive,
+    name: &OsStr,
+    previous: Option<&Frame>,
+    hash: Option<&mut Sha256>,
+    pair: Option<&PairWatch>,
+) -> Result<Frame> {
+    archive.check()?;
+    let mut command = match pair {
+        Some(session) => session.command(previous)?,
+        None => management_command(previous)?,
+    };
+    let mut child = command
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .stdout(Stdio::piped())
@@ -395,6 +430,9 @@ fn fetch(
     ensure!(child.wait()?.success(), "management SSH failed");
     let data = bytes?;
     let f = validate(&data, previous)?;
+    if let Some(session) = pair {
+        ensure!(f.boot_id == session.boot, "different pair boot");
+    }
     archive.publish(name, &data)?;
     let mut row = serde_json::json!({"boot_id":f.boot_id,"offset":f.first(),"length":f.length,
         "skipped":f.skipped.unwrap_or(f.first()),"next":f.end()});
@@ -411,6 +449,32 @@ mod tests {
     use super::*;
 
     const ID: &str = "12345678-abcd-4321-8123-456789abcdef";
+    #[test]
+    fn usb_selector() {
+        assert_eq!(capture_request(None, None).unwrap(), "aos-capture");
+        assert_eq!(
+            capture_request(Some("1:PC-a_9"), None).unwrap(),
+            "aos-capture --usb 1 PC-a_9"
+        );
+        for bad in [
+            "",
+            "2:x",
+            "01:x",
+            "1:",
+            ":foo",
+            "0:x;id",
+            "0:$(id)",
+            "1:x\n",
+            "1:x:y",
+            "1:/",
+            "0:a b",
+            "1:é",
+            &format!("1:{}", "a".repeat(65)),
+        ] {
+            assert!(capture_request(Some(bad), None).is_err(), "{bad:?}");
+        }
+    }
+
     #[test]
     fn renamed_after_final_check() -> Result<()> {
         let root = tempfile::tempdir()?;

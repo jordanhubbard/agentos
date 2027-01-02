@@ -1,0 +1,7 @@
+#516. Generate successor requests from a committed replacement with
+no starts. Keep checkpoint, list, original allocation and every link.
+Require all eight real transfers, stale fence and replay refusals,
+inspection of every successor, rejection of the ninth and retirement
+at the limit. Original and final six QEMU workers must account for 14
+starts including managers, both verified maps and all final ACKs.
+Reproduce submitted requests and transaction bytes with the CLI.

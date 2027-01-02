@@ -1,0 +1,5 @@
+exit status: 1 PC submission MGMT_MANAGER=b6cfe357-97b8-4a8c-8527-31da2c26eca3 MGMT_REQUEST=f85927466b218c84685e515b6a771dfd
+Error: placement unconfirmed, fence and reconcile before reuse
+
+Caused by:
+    management SSH failed

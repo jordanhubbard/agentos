@@ -1,0 +1,17 @@
+{
+  "boot": "bace7542-0959-4b3a-b3e3-eeb8ca2a1fa7",
+  "counts": [
+    0,
+    0,
+    137,
+    1170,
+    1399,
+    1399
+  ],
+  "discarded": false,
+  "guard_claim": "319 1\n320 0\n",
+  "interval_ns": 500109464,
+  "passed": true,
+  "paused_us": 480315,
+  "physical": false
+}

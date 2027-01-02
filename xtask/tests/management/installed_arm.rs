@@ -5,7 +5,7 @@ use std::{
     io::{BufReader, BufWriter, Read},
     os::unix::fs::MetadataExt,
 };
-const SIZE: u64 = 96 * 1024 * 1024;
+pub(super) const SIZE: u64 = 96 * 1024 * 1024;
 pub(super) const PC_BYTES: u64 = 66 << 20;
 
 pub(super) fn writer(repo: &Path, dir: &Path, disk: &Path, pin: &str, pc: bool) -> Result<String> {
@@ -121,7 +121,7 @@ pub(super) fn writer(repo: &Path, dir: &Path, disk: &Path, pin: &str, pc: bool) 
     digest(&image)
 }
 
-fn digest(path: &Path) -> Result<String> {
+pub(super) fn digest(path: &Path) -> Result<String> {
     Ok(ok(Command::new("sha256sum").arg(path).output()?)?
         .split_whitespace()
         .next()
@@ -171,6 +171,13 @@ pub(super) fn verify(held: &File, path: &Path, pin: &str) -> Result<()> {
         "installed disk replaced"
     );
     check(path, pin)
+}
+
+// Diagnostic identifiers within one private run, never persistent disk IDs.
+pub(super) fn identity(path: &Path) -> Result<[u64; 2]> {
+    let m = fs::symlink_metadata(path)?;
+    ensure!(m.is_file());
+    Ok([m.dev(), m.ino()])
 }
 
 pub(super) fn install(repo: &Path, out: &Path, dir: &Path) -> Result<(File, &'static str, String)> {

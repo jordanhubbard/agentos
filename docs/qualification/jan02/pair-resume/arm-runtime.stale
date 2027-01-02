@@ -1,0 +1,16 @@
+warning: function `qualification_failure_serial` is never used
+   --> xtask/src/qualification/trace_series.rs:529:4
+    |
+529 | fn qualification_failure_serial<'a>(log: &'a str, failure: &str) -> Option<&'a str> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `batch_minima` is never used
+   --> xtask/src/qualification/trace_post.rs:195:15
+    |
+195 | pub(super) fn batch_minima(key: &TimingKey, floor: &[u32]) -> (Option<u32>, Option<u32>) {
+    |               ^^^^^^^^^^^^
+
+Error: PAIR_BOOT must match the current role boot
+make: *** [mk/qualification.mk:5359: pair-console-next] Error 1

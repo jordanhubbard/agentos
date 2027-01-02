@@ -1,0 +1,8 @@
+Sat Jan  2 07:06:04 UTC 2027
+Running installer-usb-local
+Running test-installer-local
+Running installer-transfer
+Running verify-installer-transfer
+Running test-installer-menu-targets
+b02391fc9f91927591092f38d2e57a6a2b496e611609135c628ff6b2704c09d1  /var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/installer-local-kit-Z0k6op/transfer/media.json
+4ab1952460acf155ad4cdf2a1b4fe646336bba4c0110150a42e6017d603a6886  /var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/installer-local-kit-Z0k6op/transfer/media.json

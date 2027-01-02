@@ -1,0 +1,6 @@
+#468. Rebuild the standard Pi admission image and U-Boot from the
+previously staged SDK, loader source, firmware and original agentOS
+source files. Verify all seven FAT members, the FAT partition and
+96 MiB source disk, plus the QEMU reader against existing pins.
+Repeat from a minimal private source kit with no original checkout.
+Reject changed sources or inputs. Keep Pi boot and hardware deferred.

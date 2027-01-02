@@ -1,0 +1,30 @@
+{
+  "passed": true,
+  "physical": false,
+  "runs": [
+    {
+      "board": "pc99",
+      "boot_id": "6c103e73-10c9-4f01-971c-f6986b89e14e",
+      "bytes": 69206016,
+      "cancel_unchanged": true,
+      "partial_refused": true,
+      "pty_required": true,
+      "repeat_refused": true,
+      "returned_match": true,
+      "role": "pc-usb-lab",
+      "sha256": "5b4216de48b78e0168abda9d5a2d224759e46b79da64677d9ea37c0fec214d79"
+    },
+    {
+      "board": "pi5b",
+      "boot_id": "80b90fc0-ee82-4872-ba63-9c0cbba8b6ea",
+      "bytes": 100663296,
+      "cancel_unchanged": true,
+      "partial_refused": true,
+      "pty_required": true,
+      "repeat_refused": true,
+      "returned_match": true,
+      "role": "pi-usb-lab",
+      "sha256": "e7c5f29e0f5cdb007ba4787d0611a824ba2072563aa3b08b0968811989d0b58f"
+    }
+  ]
+}

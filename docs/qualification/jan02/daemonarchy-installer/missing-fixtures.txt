@@ -1,0 +1,5 @@
+progress_model_test.cc:104: CHECK failed: rows.size() == 16
+progress_model_test.cc:113: CHECK failed: s.sequence == 16
+progress_model_test.cc:114: CHECK failed: s.meter && s.meter->current == 29831 && s.meter->total == 29831
+progress_model_test.cc:115: CHECK failed: s.item == "8 of 8 archives verified"
+4 check(s) failed

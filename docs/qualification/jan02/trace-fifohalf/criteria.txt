@@ -1,0 +1,8 @@
+Compare 500/12500 serial against 1000/25000 with FIFO16, grouped drain,
+requester and collector each 1000/25000. Keep 4%, 56 extra refills,
+priorities, full frames, RX and fixed pool pressure. Same three PD hashes.
+Order fifohalf-1 fifo25-1 fifo25-2 fifohalf-2 fifohalf-3 fifo25-3 rx restored.
+Require 100 complete interleaved generations under one second per boot.
+All three candidate boots must meet every direct, batch and paired-sum
+median rate loss <5% and p99 growth <10% before attempting 30.
+No dropping misses, no cross-boot replacement, retain aborted series.

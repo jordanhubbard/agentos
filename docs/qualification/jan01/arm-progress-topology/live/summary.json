@@ -1,0 +1,109 @@
+{
+  "passed": false,
+  "rows": [
+    {
+      "after": 1982,
+      "before": 172,
+      "elapsed_ns": 1056697854,
+      "mode": "direct",
+      "passed": false,
+      "window": {
+        "cpu_ns": 164712011,
+        "slices": 1222,
+        "span_ns": 532163279,
+        "wait_ns": 5513534
+      }
+    },
+    {
+      "after": 6087,
+      "before": 468,
+      "elapsed_ns": 1392417140,
+      "mode": "disk-pc",
+      "passed": true,
+      "window": {
+        "cpu_ns": 154683361,
+        "slices": 1370,
+        "span_ns": 521020832,
+        "wait_ns": 2376114
+      }
+    },
+    {
+      "after": 1851,
+      "before": 343,
+      "elapsed_ns": 1198493750,
+      "mode": "disk",
+      "passed": false,
+      "window": {
+        "cpu_ns": 161928491,
+        "slices": 1215,
+        "span_ns": 525231106,
+        "wait_ns": 8622455
+      }
+    },
+    {
+      "after": 2191,
+      "before": 409,
+      "elapsed_ns": 1350631310,
+      "mode": "direct-pc",
+      "passed": false,
+      "window": {
+        "cpu_ns": 175655262,
+        "slices": 1281,
+        "span_ns": 565480081,
+        "wait_ns": 7680741
+      }
+    },
+    {
+      "after": 4074,
+      "before": 175,
+      "elapsed_ns": 1295500689,
+      "mode": "direct-pc",
+      "passed": false,
+      "window": {
+        "cpu_ns": 160833363,
+        "slices": 1265,
+        "span_ns": 537571498,
+        "wait_ns": 4877356
+      }
+    },
+    {
+      "after": 1868,
+      "before": 68,
+      "elapsed_ns": 1298504159,
+      "mode": "disk",
+      "passed": false,
+      "window": {
+        "cpu_ns": 169376188,
+        "slices": 1272,
+        "span_ns": 550293426,
+        "wait_ns": 7189595
+      }
+    },
+    {
+      "after": 4926,
+      "before": 242,
+      "elapsed_ns": 1530795344,
+      "mode": "disk-pc",
+      "passed": true,
+      "window": {
+        "cpu_ns": 156917505,
+        "slices": 1365,
+        "span_ns": 526150537,
+        "wait_ns": 2515786
+      }
+    },
+    {
+      "after": 2106,
+      "before": 293,
+      "elapsed_ns": 1107611380,
+      "mode": "direct",
+      "passed": false,
+      "window": {
+        "cpu_ns": 181343528,
+        "slices": 1410,
+        "span_ns": 608244136,
+        "wait_ns": 15083370
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "base_sha256": "82baf0e80e53b8ca3210dffbcdb514befa7380edf694a1ebb5daa72fe2cecea4",
+  "diagnostic_only": true,
+  "host_pub_sha256": "23a5b15babfa92ddfde6d0728fe27c7105fa1895fe5047656ae6d6895d762e06",
+  "installed_ssh": false,
+  "installer": "/var/tmp/aos-cmenu.4OVXh7uS/verified5/ssh-setup.raw",
+  "operator_check": "/var/tmp/aos-cmenu.4OVXh7uS/verified5/write/operator.json",
+  "passed": true,
+  "pc99_sha256": "dd09959749ce12657581997d51481f68ed30fc78df686db4d508f4d748216c53",
+  "pc_observer": "/var/tmp/aos-cmenu.4OVXh7uS/verified5/write/observer.json",
+  "physical": false,
+  "pi5b_sha256": "d33284e9a42d2cbdca2f94b915da2ffb4fffabd388911eced4db3b513c8c6787",
+  "pi_executed": false,
+  "pi_uart_control": true,
+  "provision": "/var/tmp/release010.STNIHMGO/main/_build/evidence/provision-VI5sue/result.json",
+  "schema": 1,
+  "setup_bytes": 201327104,
+  "sha256": "2d0f8449365d33f8d485db1fc2d6c6f99805d423cbed439e8e8638bd54a6e5ec"
+}

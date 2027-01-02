@@ -1,0 +1,8 @@
+#468 compare stock debug A and release with 5 ms UART polling B. Real
+read-only GPT/FAT Arm virt and PC99 images, two dedicated Linux management
+VMs. ABBA BAAB, CPUs 16-23. Fresh pairs. Require pinned firmware, disk
+and extracted payload, U-Boot matched marker, actual 32 PC calls, retirement,
+duplicate denial and reconciliation plus six Arm frames and inspection.
+No debug UART marker available in B. Never infer admission from a delay.
+B must pass four times, raise minimum fourth count and have no higher worst
+submission time than A. Preserve every refusal. No physical operations.

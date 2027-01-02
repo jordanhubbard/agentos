@@ -22,13 +22,11 @@ fn open_dir(root: &Path) -> Result<File> {
     Ok(dir)
 }
 
-// A quiescent directory, not a snapshot of concurrent dispatch. Resolve
-// every entry relative to one held descriptor. Validate before printing.
-pub(super) fn list(root: &Path) -> Result<Value> {
-    let dir = open_dir(root)?;
-    let base = PathBuf::from(format!("/proc/self/fd/{}", dir.as_raw_fd()));
+const MAX_REQUESTS: usize = 4096;
+
+fn index(base: &Path) -> Result<std::collections::BTreeMap<String, u8>> {
     let mut ids = std::collections::BTreeMap::new();
-    for entry in std::fs::read_dir(&base)? {
+    for entry in std::fs::read_dir(base)? {
         let name = entry?.file_name();
         let (id, ext) = name
             .to_str()
@@ -43,21 +41,40 @@ pub(super) fn list(root: &Path) -> Result<Value> {
         let mask = ids.entry(id.to_owned()).or_insert(0);
         ensure!(*mask & bit == 0, "duplicate journal entry");
         *mask |= bit;
-        ensure!(ids.len() <= 4096, "journal listing exceeds 4096 requests");
+        ensure!(
+            ids.len() <= MAX_REQUESTS,
+            "journal listing exceeds {MAX_REQUESTS} requests"
+        );
     }
+    ensure!(ids.values().all(|mask| mask & 1 != 0), "orphan completion");
+    Ok(ids)
+}
+
+// A quiescent directory, not a snapshot of concurrent dispatch. Resolve
+// every entry relative to one held descriptor. Validate before printing.
+pub(super) fn list(root: &Path) -> Result<Value> {
+    let dir = open_dir(root)?;
+    let base = PathBuf::from(format!("/proc/self/fd/{}", dir.as_raw_fd()));
+    let ids = index(&base)?;
     let mut rows = Vec::new();
     for (id, mask) in ids {
-        ensure!(mask & 1 != 0, "orphan completion");
         let path = base.join(&id);
         let intent = read(&path.with_extension("intent"))?;
         let manager = intent["manager"].as_str().context("missing manager")?;
         ensure!(valid_boot(manager), "invalid manager identity");
         let job = intent["job"].as_str().context("missing job")?;
-        ensure!(
-            matches!(job, "arm-progress" | "pc99-survivor")
-                && intent == json!({"version":1,"request":id,"manager":manager,"job":job}),
-            "invalid journal intent"
-        );
+        let expected = match job {
+            "arm-progress" | "pc99-survivor" => {
+                json!({"version":1,"request":id,"manager":manager,"job":job})
+            }
+            "usb-progress" => usb_intent(
+                manager,
+                &id,
+                intent["serial"].as_str().context("missing USB serial")?,
+            )?,
+            _ => anyhow::bail!("invalid journal intent"),
+        };
+        ensure!(intent == expected, "invalid journal intent");
         let journal = Journal {
             dir: dir.try_clone()?,
             path,
@@ -111,12 +128,47 @@ fn read(path: &Path) -> Result<Value> {
     Ok(value.clone())
 }
 
+fn usb_intent(manager: &str, request: &str, serial: &str) -> Result<Value> {
+    ensure!(valid_boot(manager), "invalid manager identity");
+    // Same single-token alphabet as the Linux FTDI helper. No shell syntax.
+    ensure!(
+        (1..=64).contains(&serial.len())
+            && serial
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')),
+        "invalid USB serial"
+    );
+    // The existing manager stores only a 32-digit ID with the six replies.
+    // Bind that lookup to the full USB intent across independent journals.
+    // No field may contain a newline. This is correlation, not authentication.
+    validate_request(request)?;
+    let digest = Sha256::digest(format!("usb-progress-v2\n{manager}\n{serial}\n{request}\n"));
+    let manager_request = &format!("{digest:x}")[..32];
+    Ok(
+        json!({"version":2,"manager":manager,"job":"usb-progress","request":request,
+        "serial":serial,"manager_request":manager_request}),
+    )
+}
+
 impl Journal {
+    pub(super) fn manager_request(&self) -> &str {
+        self.intent["manager_request"]
+            .as_str()
+            .unwrap_or_else(|| self.intent["request"].as_str().unwrap())
+    }
     pub(super) fn open(root: &Path, manager: &str, request: &str, pc: bool) -> Result<Self> {
-        validate_request(request)?;
-        let dir = open_dir(root)?;
         let job = if pc { "pc99-survivor" } else { "arm-progress" };
         let intent = json!({"version":1, "manager":manager,"job":job,"request":request});
+        Self::bound(root, request, intent)
+    }
+
+    pub(super) fn usb(root: &Path, manager: &str, request: &str, serial: &str) -> Result<Self> {
+        Self::bound(root, request, usb_intent(manager, request, serial)?)
+    }
+
+    fn bound(root: &Path, request: &str, intent: Value) -> Result<Self> {
+        validate_request(request)?;
+        let dir = open_dir(root)?;
         // Keep publication, validation and directory sync on the same Linux
         // directory even if its original path is renamed mid-command.
         let path = PathBuf::from(format!("/proc/self/fd/{}/{}", dir.as_raw_fd(), request));
@@ -162,17 +214,42 @@ impl Journal {
         Ok(())
     }
 
+    // Reopen the *held* directory for an independent open-file description.
+    // Drop releases the advisory lock on every return, before any SSH.
+    // Serialize completion links too so they cannot race directory iteration.
+    fn writer(&self) -> Result<File> {
+        let lock = File::open(self.path.parent().unwrap())?;
+        let start = std::time::Instant::now();
+        loop {
+            match lock.try_lock() {
+                Ok(()) => return Ok(lock),
+                Err(std::fs::TryLockError::WouldBlock)
+                    if start.elapsed() < std::time::Duration::from_secs(1) =>
+                {
+                    std::thread::sleep(std::time::Duration::from_millis(5))
+                }
+                Err(error) => return Err(error).context("journal writer unavailable"),
+            }
+        }
+    }
+
     pub(super) fn reserve(&self) -> Result<()> {
+        let _writer = self.writer()?;
         match self.path.with_extension("done").symlink_metadata() {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
             Err(e) => return Err(e.into()),
             Ok(_) => anyhow::bail!("request already completed"),
         }
+        let ids = index(self.path.parent().unwrap())?;
+        ensure!(
+            ids.len() < MAX_REQUESTS,
+            "request reservation unavailable: journal at {MAX_REQUESTS} requests"
+        );
         self.publish("intent", &self.intent, false)
             .context("request reservation unavailable")
     }
 
-    fn check_intent(&self) -> Result<()> {
+    pub(super) fn check_intent(&self) -> Result<()> {
         ensure!(
             read(&self.path.with_extension("intent"))? == self.intent,
             "manager, request or job mismatch"
@@ -181,6 +258,7 @@ impl Journal {
     }
 
     pub(super) fn complete(&self, receipt: &Value) -> Result<()> {
+        let _writer = self.writer()?;
         self.check_intent()?;
         self.publish(
             "done",
@@ -194,7 +272,7 @@ impl Journal {
         let done = read(&self.path.with_extension("done")).context("completion unconfirmed")?;
         let receipt = parse_receipt(
             &done["receipt"].to_string(),
-            self.intent["request"].as_str().unwrap(),
+            self.manager_request(),
             self.intent["job"] == "pc99-survivor",
         )?;
         ensure!(
@@ -212,6 +290,47 @@ mod tests {
         fs,
         os::unix::fs::{symlink, PermissionsExt},
     };
+
+    #[test]
+    fn usb_identity_is_separate_from_runtime_records() -> Result<()> {
+        let tmp = private()?;
+        let root = tmp.path();
+        let boot = "12345678-1234-1234-1234-123456789abc";
+        for serial in ["", "X Y", "a;exit", "$(id)", "x\n", "a/b", &"x".repeat(65)] {
+            ensure!(Journal::usb(root, boot, ID, serial).is_err());
+        }
+        let job = Journal::usb(root, boot, ID, "AOS-LAB")?;
+        job.reserve()?;
+        let arm = Journal::open(root, boot, ID, false)?;
+        ensure!(arm.check_intent().is_err() && arm.reserve().is_err());
+        ensure!(Journal::usb(root, boot, ID, "other")?
+            .check_intent()
+            .is_err());
+        let legacy = Journal::open(root, boot, "dddddddddddddddddddddddddddddddd", false)?;
+        legacy.reserve()?;
+        ensure!(
+            job.manager_request() != ID
+                && job.manager_request()
+                    != Journal::usb(root, boot, ID, "other")?.manager_request()
+        );
+        let receipt = json!({"request":job.manager_request(),"before":15,"after":4096,"stopped":[4100,0,4103,0],"seq":6,"epoch":2,"retired":1});
+        job.complete(&receipt)?;
+        ensure!(job.history()?["receipt"] == receipt && list(root)?.as_array().unwrap().len() == 2);
+        ensure!(job.reserve().is_err() && arm.history().is_err());
+        let path = root.join(format!("{ID}.intent"));
+        for (key, bad) in [
+            ("serial", json!("x y")),
+            ("version", json!(1)),
+            ("job", json!("arm-progress")),
+            ("extra", json!(true)),
+        ] {
+            let mut altered = job.intent.clone();
+            altered[key] = bad;
+            fs::write(&path, encode(&altered)?)?;
+            ensure!(list(root).is_err());
+        }
+        Ok(())
+    }
 
     #[test]
     fn inventory_requires_bound_intents_and_private_storage() -> Result<()> {
@@ -318,6 +437,73 @@ mod tests {
         json!({"request":ID,"challenge":7,"calls":32,"retired":true})
     }
 
+    #[test]
+    fn stalled_writer_never_publishes_a_partial_reservation() -> Result<()> {
+        let tmp = private()?;
+        let boot = "12345678-1234-1234-1234-123456789abc";
+        let job = Journal::open(tmp.path(), boot, ID, true)?;
+        let held = job.writer()?;
+        ensure!(job
+            .reserve()
+            .unwrap_err()
+            .to_string()
+            .contains("journal writer unavailable"));
+        ensure!(list(tmp.path())? == json!([]));
+        drop(held);
+        job.reserve()?;
+        job.complete(&record())?;
+        ensure!(list(tmp.path())? == json!([job.history()?]));
+        Ok(())
+    }
+
+    #[test]
+    fn concurrent_last_slot_remains_recoverable() -> Result<()> {
+        use std::sync::Barrier;
+        let temp = private()?;
+        let root = temp.path();
+        let boot = "12345678-1234-1234-1234-123456789abc";
+        for i in 0..4095 {
+            let id = format!("{i:032x}");
+            let job = Journal::open(root, boot, &id, true)?;
+            let path = root.join(format!("{id}.intent"));
+            fs::write(&path, encode(&job.intent)?)?;
+            fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+        }
+        let gate = Barrier::new(2);
+        let run = |i: usize| -> Result<_> {
+            let id = format!("{i:032x}");
+            gate.wait();
+            let job = Journal::open(root, boot, &id, true)?;
+            Ok((id, job.reserve()))
+        };
+        let mut rows = std::thread::scope(|scope| -> Result<_> {
+            let a = scope.spawn(|| run(4095));
+            let b = run(4096)?;
+            Ok([a.join().unwrap()?, b])
+        })?;
+        rows.sort_by_key(|(_, r)| r.is_err());
+        let [(id, win), (_, lose)] = rows;
+        win?;
+        ensure!(lose.is_err(), "both publishers acquired last slot");
+        let full = Journal::open(root, boot, ID, true)?;
+        ensure!(
+            full.reserve().is_err(),
+            "admission exceeded inventory limit"
+        );
+        let current = Journal::open(root, boot, &id, true)?;
+        let mut receipt = record();
+        receipt["request"] = json!(id);
+        current.complete(&receipt)?;
+        ensure!(current
+            .reserve()
+            .unwrap_err()
+            .to_string()
+            .contains("already completed"));
+        let inventory = list(root)?;
+        let rows = inventory.as_array().unwrap();
+        ensure!(rows.len() == 4096 && rows.contains(&current.history()?));
+        Ok(())
+    }
     fn private() -> Result<tempfile::TempDir> {
         let tmp = tempfile::tempdir()?;
         fs::set_permissions(tmp.path(), fs::Permissions::from_mode(0o700))?;

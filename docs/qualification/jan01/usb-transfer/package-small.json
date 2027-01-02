@@ -1,0 +1,18 @@
+{
+  "elapsed_ms": 517,
+  "error": null,
+  "evidence": {
+    "diagnostic_only": true,
+    "installer_arch": "x86_64",
+    "kit": "/var/tmp/release010.STNIHMGO/main/_build/evidence/installer-local-kit-SCOAQ4/local-kit",
+    "manifest_sha256": "654c823f8a664f213a040542ee75e5f5d7d22b8f45000d74555da85162079d4b",
+    "physical": false,
+    "transfer": {
+      "directory": "/var/tmp/release010.STNIHMGO/main/_build/evidence/installer-local-kit-SCOAQ4/transfer",
+      "manifest_sha256": "bc383c9ca326947840b0a256770a5659de161f2bba9ea5f7c0fc210b31cb7a18"
+    }
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "installer-local-kit"
+}

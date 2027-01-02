@@ -1,0 +1,9 @@
+#468 private QEMU virt, inherited CPUs 0,2,4,6,8,10,12,14 for all.
+Halve the period and burst of serial_pd, serial_virt and controller
+only. Preserve priorities, 5/5/10 percent shares, both workers,
+ELFs, capabilities, debug readiness and admission. Check image pins.
+Run stock uart uart stock uart stock stock uart with eight fresh manager
+boots. Require verified launch and inspection including refusals, six
+control replies, 4096 floor and normal wait. Require uart 4/4, higher
+minimum final count and no increase in worst submission. Compare
+R3-to-R4 progress separately. No promotion or installed hardware claim.

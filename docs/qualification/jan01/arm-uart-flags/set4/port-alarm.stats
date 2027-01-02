@@ -1,0 +1,11 @@
+f169e2cc-7299-4d0c-97f8-48151d34d9ab
+319 1
+name: control
+guest_connected: 0
+host_connected: 1
+outvq_full: 0
+bytes_sent: 240
+bytes_received: 1131
+bytes_discarded: 0
+is_console: no
+console_vtermno: 0

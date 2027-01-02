@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Only newly created regular files are eligible as target drives.
 #![cfg(target_os = "linux")]
+#[path = "management/addressed.rs"]
+mod addressed;
+#[path = "management/arm_frames.rs"]
+mod arm_frames;
 #[path = "management/display.rs"]
 mod display;
 #[path = "management/history.rs"]
@@ -13,12 +17,28 @@ mod installed_arm;
 mod installed_pair;
 #[path = "management/installed_pc.rs"]
 mod installed_pc;
+#[path = "management/local.rs"]
+mod local;
+#[path = "management/period.rs"]
+mod period;
+#[path = "management/primary.rs"]
+mod primary;
 #[path = "management/reboot.rs"]
 mod reboot;
+#[path = "management/restart.rs"]
+mod restart;
+#[path = "management/saved.rs"]
+mod saved;
+#[path = "management/short.rs"]
+mod short;
 #[path = "management/tcg.rs"]
 mod tcg;
 #[path = "management/uart.rs"]
 mod uart;
+#[path = "management/usb.rs"]
+mod usb;
+#[path = "management/usb_boot.rs"]
+mod usb_boot;
 use anyhow::{ensure, Result};
 use inputs::*;
 use serde_json::json;
@@ -41,6 +61,9 @@ impl Drop for Vm {
     }
 }
 fn vm(cmd: &mut Command, log: &Path) -> Result<Vm> {
+    vm_input(cmd, log, Stdio::null())
+}
+fn vm_input(cmd: &mut Command, log: &Path, input: Stdio) -> Result<Vm> {
     let out = File::create_new(log)?;
     // Keep both QEMUs bound to the test even if the harness times out.
     use std::os::unix::process::CommandExt;
@@ -56,12 +79,13 @@ fn vm(cmd: &mut Command, log: &Path) -> Result<Vm> {
         });
     }
     Ok(Vm(cmd
-        .stdin(Stdio::null())
+        .stdin(input)
         .stdout(out.try_clone()?)
         .stderr(out)
         .spawn()?))
 }
 struct Client {
+    address: &'static str,
     key: PathBuf,
     pin: PathBuf,
     port: u16,
@@ -71,8 +95,8 @@ impl Client {
         if script.starts_with("test -t") {
             // util-linux gives the OpenSSH client a controlling terminal.
             let mut child=Command::new("timeout").args(["8","script","-qefc",
-                r#"exec ssh -tt -F /dev/null -o BatchMode=yes -o ConnectTimeout=3 -o IdentitiesOnly=yes -o IdentityAgent=none -o GlobalKnownHostsFile=/dev/null -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$PIN" -i "$KEY" -p "$PORT" root@127.0.0.1 "$PROBE""#,"/dev/null"])
-                .env("SHELL","/bin/sh").env("PIN",&self.pin).env("KEY",key).env("PORT",self.port.to_string()).env("PROBE",script)
+                r#"exec ssh -tt -F /dev/null -o BatchMode=yes -o ConnectTimeout=3 -o IdentitiesOnly=yes -o IdentityAgent=none -o GlobalKnownHostsFile=/dev/null -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$PIN" -i "$KEY" -p "$PORT" "root@$ADDRESS" "$PROBE""#,"/dev/null"])
+                .env("SHELL","/bin/sh").env("PIN",&self.pin).env("KEY",key).env("PORT",self.port.to_string()).env("ADDRESS",self.address).env("PROBE",script)
                 .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
             let _input = child.stdin.take();
             return Ok(child.wait_with_output()?);
@@ -106,7 +130,7 @@ impl Client {
             .args(options)
             .arg("-p")
             .arg(self.port.to_string())
-            .arg("root@127.0.0.1");
+            .arg(format!("root@{}", self.address));
     }
     fn noninteractive(&self, key: &Path, script: &str, options: &[&str]) -> Result<Output> {
         let mut command = Command::new("timeout");
@@ -139,6 +163,9 @@ fn exercise_arm(client: &Client, out: &Path) -> Result<()> {
 }
 
 fn arm_lifecycle(client: &Client, out: &Path, placed: Option<[u64; 4]>) -> Result<()> {
+    lifecycle(client, out, placed, true)
+}
+fn lifecycle(client: &Client, out: &Path, placed: Option<[u64; 4]>, debug: bool) -> Result<()> {
     let mut log = File::create_new(out.join("node.jsonl"))?;
     // Invalid spellings must fail locally without consuming the first sequence.
     for request in ["+1 status", "01 status", "1 start +1 1", "1 start 1 01"] {
@@ -204,7 +231,7 @@ fn arm_lifecycle(client: &Client, out: &Path, placed: Option<[u64; 4]>) -> Resul
                 && v["retired"] == retired,
             "unexpected response {v}"
         );
-        if request == "9 start 2 2" {
+        if debug && request == "9 start 2 2" {
             let deadline = Instant::now() + Duration::from_secs(5);
             while !client
                 .command("cat /run/target")?
@@ -259,13 +286,61 @@ fn arm_lifecycle(client: &Client, out: &Path, placed: Option<[u64; 4]>) -> Resul
 // The socket stays inside the private target directory. Never expose QMP
 // to the SSH guest or copy general-purpose registers into test evidence.
 fn installer_state(dir: &Path) -> Result<serde_json::Value> {
+    monitor_state(dir, false)
+}
+
+fn monitor_state(dir: &Path, port: bool) -> Result<serde_json::Value> {
+    let mut read = qmp_reader(dir, port)?;
+    let status = read(Some(json!({"execute":"query-status"})))?;
+    monitor_report(port, status, read)
+}
+
+fn qmp_reader(
+    dir: &Path,
+    port: bool,
+) -> Result<impl FnMut(Option<serde_json::Value>) -> Result<serde_json::Value>> {
+    qmp_session(dir, port, Duration::from_secs(2))
+}
+
+// QEMU binds a relative name in its private working directory. The absolute
+// path of that directory can exceed sockaddr_un.sun_path on the build host.
+fn qmp_socket(dir: &Path, port: bool) -> std::io::Result<std::os::unix::net::UnixStream> {
+    use std::os::{fd::AsRawFd, unix::net::UnixStream};
+    let name = if port { "late.qmp" } else { "installer.qmp" };
+    let directory = File::open(dir)?;
+    UnixStream::connect(format!("/proc/self/fd/{}/{name}", directory.as_raw_fd()))
+}
+
+#[test]
+fn long_qmp_directory() -> Result<()> {
+    use std::os::unix::net::UnixListener;
+    let outer = tempfile::tempdir_in("/tmp")?;
+    let dir = outer.path().join("deep".repeat(32));
+    fs::create_dir(&dir)?;
+    for (port, name) in [(false, "installer.qmp"), (true, "late.qmp")] {
+        let short = outer.path().join(name);
+        let listener = UnixListener::bind(&short)?;
+        listener.set_nonblocking(true)?;
+        fs::rename(short, dir.join(name))?;
+        ensure!(qmp_socket(&dir, !port).is_err());
+        let _client = qmp_socket(&dir, port)?;
+        let _peer = listener.accept()?;
+        fs::remove_file(dir.join(name))?;
+    }
+    Ok(())
+}
+
+fn qmp_session(
+    dir: &Path,
+    port: bool,
+    timeout: Duration,
+) -> Result<impl FnMut(Option<serde_json::Value>) -> Result<serde_json::Value>> {
     use std::io::{BufRead, BufReader, Read};
-    use std::os::unix::net::UnixStream;
-    let socket = UnixStream::connect(dir.join("installer.qmp"))?;
+    let socket = qmp_socket(dir, port)?;
     socket.set_write_timeout(Some(Duration::from_secs(1)))?;
     let mut reader = BufReader::new(socket);
-    let deadline = Instant::now() + Duration::from_secs(2);
-    let mut read = |request: Option<serde_json::Value>| -> Result<serde_json::Value> {
+    let deadline = Instant::now() + timeout;
+    let mut read = move |request: Option<serde_json::Value>| -> Result<serde_json::Value> {
         if let Some(cmd) = &request {
             writeln!(reader.get_mut(), "{cmd}")?;
         }
@@ -284,17 +359,20 @@ fn installer_state(dir: &Path) -> Result<serde_json::Value> {
                 ensure!(reply.get("QMP").is_some(), "missing QMP greeting");
                 return Ok(reply);
             }
-            ensure!(
-                reply.get("return").is_some(),
-                "installer observation failed"
-            );
+            ensure!(reply.get("return").is_some(), "QMP observation failed");
             return Ok(reply["return"].take());
         }
         anyhow::bail!("too many QMP events")
     };
     read(None)?;
     read(Some(json!({"execute":"qmp_capabilities"})))?;
-    let status = read(Some(json!({"execute":"query-status"})))?;
+    Ok(read)
+}
+fn monitor_report(
+    port: bool,
+    status: serde_json::Value,
+    mut read: impl FnMut(Option<serde_json::Value>) -> Result<serde_json::Value>,
+) -> Result<serde_json::Value> {
     let mut info = |what: &str| -> Result<String> {
         let value = read(Some(
             json!({"execute":"human-monitor-command","arguments":{"command-line":what}}),
@@ -304,6 +382,9 @@ fn installer_state(dir: &Path) -> Result<serde_json::Value> {
             .ok_or_else(|| anyhow::anyhow!("missing monitor text"))?
             .to_owned())
     };
+    if port {
+        return reboot::flags::samples(&status, info);
+    }
     let registers = info("info registers")?;
     let field = |name: &str| -> Result<u64> {
         let hex = registers
@@ -357,6 +438,7 @@ fn start_manager(
         .output()?)?;
     let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
     let client = Client {
+        address: "127.0.0.1",
         key,
         port,
         pin: image.join("pin"),
@@ -435,7 +517,17 @@ fn run_with_ready(
     media: Media,
     ready: impl FnOnce(&Client, &mut Vm) -> Result<Option<[u64; 4]>>,
 ) -> Result<()> {
-    run_with_tcg(repo, out, dir, stage, other, media, Tcg::Default, ready)
+    run_with_tcg(
+        repo,
+        out,
+        dir,
+        stage,
+        other,
+        media,
+        Tcg::Default,
+        reboot::LateStatus::Resume,
+        ready,
+    )
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -461,9 +553,11 @@ fn run_with_tcg(
     other: &str,
     media: Media,
     tcg: Tcg,
+    late: reboot::LateStatus,
     ready: impl FnOnce(&Client, &mut Vm) -> Result<Option<[u64; 4]>>,
 ) -> Result<()> {
     ensure!(tcg == Tcg::Default || stage == "arm-runtime");
+    ensure!(late == reboot::LateStatus::Resume || stage == "arm-runtime");
     let arm_installer = stage == "arm-installer";
     let virt_install = media != Media::Standard;
     ensure!(!virt_install || arm_installer);
@@ -498,8 +592,22 @@ fn run_with_tcg(
             "none",
             "-serial",
             "unix:arm-runtime/channel",
-            "-serial",
-            "unix:arm-runtime/control",
+        ]);
+        if late == reboot::LateStatus::Short {
+            cmd.args(["-qmp", "unix:late.qmp,server=on,wait=off"]);
+        }
+        if env::var_os("AOS_LATE_TX").is_some() {
+            ensure!(env::var_os("AOS_LATE_UART").is_none() && tcg == Tcg::Default);
+            cmd.args([
+                "-chardev",
+                "socket,id=ctrl,path=arm-runtime/control,logfile=control.tx",
+                "-serial",
+                "chardev:ctrl",
+            ]);
+        } else {
+            cmd.args(["-serial", "unix:arm-runtime/control"]);
+        }
+        cmd.args([
             "-bios",
             "port-boot.bin",
             "-drive",
@@ -663,7 +771,17 @@ fn run_with_tcg(
             if arm {
                 ensure!(serial.contains("AOS payload matched"), "wrong ARM boot");
             }
-            let placed = ready(&client, &mut target)?;
+            let result = ready(&client, &mut target);
+            if result
+                .as_ref()
+                .is_err_and(|e| e.is::<saved::progress::Short>())
+            {
+                ensure!(arm && stage == "arm-runtime");
+                history::kill_manager(&mut target, out, "arm-target")?;
+                history::kill_manager(&mut admin, out, "arm-runtime")?;
+                saved::progress::stopped(dir, out)?;
+            }
+            let placed = result?;
             ensure!(arm || placed.is_none());
             if arm {
                 arm_lifecycle(&client, out, placed)?;
@@ -757,7 +875,7 @@ fn run_with_tcg(
         "unexpected rotation in short {stage} session"
     );
     if !installer {
-        reboot::exercise(
+        let outcome = reboot::exercise(
             &client,
             &mut cmd,
             &mut target,
@@ -765,7 +883,16 @@ fn run_with_tcg(
             arm,
             archive.path(),
             &initial,
-        )?;
+            late,
+        );
+        if outcome
+            .as_ref()
+            .is_err_and(|err| err.is::<saved::NoReply>())
+        {
+            history::kill_manager(&mut target, &out.join(format!("{stage}-restart")), "target")?;
+            history::kill_manager(&mut admin, out, stage)?;
+        }
+        outcome?;
     }
     client.command("rm /root/.ssh/authorized_keys")?;
     client.deny(&client.key, "Permission denied")?;
@@ -816,7 +943,7 @@ fn management() -> Result<()> {
 fn arm_same_disk() -> Result<()> {
     report("ARM_INSTALLED_RESULT", installed_arm::qualify)
 }
-fn report(variable: &str, qualify: fn(&Path) -> Result<()>) -> Result<()> {
+fn report(variable: &str, qualify: impl FnOnce(&Path) -> Result<()>) -> Result<()> {
     let out = PathBuf::from(env::var(variable)?);
     use std::os::unix::fs::DirBuilderExt;
     fs::DirBuilder::new().mode(0o700).create(&out)?;
@@ -884,7 +1011,7 @@ fn writer_admission() -> Result<()> {
     Ok(())
 }
 
-fn prepare_manager_inputs(dir: &Path) -> Result<()> {
+fn prepare_firmware(dir: &Path) -> Result<()> {
     let deps = PathBuf::from(env::var("MGMT_DEPS")?);
     for line in include_str!("../../docs/qualification/dec21/installer/firmware.sha256").lines() {
         let (hash, name) = line.split_once("  ").unwrap();
@@ -896,6 +1023,11 @@ fn prepare_manager_inputs(dir: &Path) -> Result<()> {
         copy_input(&source.canonicalize()?, &file, 64 * 1024 * 1024)?;
         check(&file, hash)?;
     }
+    Ok(())
+}
+
+fn prepare_manager_inputs(dir: &Path) -> Result<()> {
+    prepare_firmware(dir)?;
     for stage in ["installer", "runtime", "arm-installer", "arm-runtime"] {
         ok(Command::new("ssh-keygen")
             .current_dir(dir)
@@ -1036,6 +1168,7 @@ fn console_snapshot(client: &Client, expected: &serde_json::Value) -> Result<Vec
 fn reader(client: &Client, previous: Option<&Path>, path: &Path) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_agentos-console"));
     cmd.env("MGMT_IDENTITY", &client.key)
+        .env("MGMT_ADDRESS", client.address)
         .env("MGMT_KNOWN_HOSTS", &client.pin)
         .env("MGMT_PORT", client.port.to_string())
         .env("MGMT_ARCHIVE", path)
@@ -1549,6 +1682,7 @@ fn management_reenrollment() -> Result<()> {
             .env("MGMT_PUB", key.with_extension("key.pub"))
             .output()?)?;
         let client = Client {
+            address: "127.0.0.1",
             key,
             port,
             pin: image.join("pin"),
@@ -1592,6 +1726,7 @@ fn management_reenrollment() -> Result<()> {
                 }
                 if instance == "new" {
                     let revoked = Client {
+                        address: "127.0.0.1",
                         port,
                         key: dir.join("old.key"),
                         pin: dir.join("old/pin"),
@@ -1764,6 +1899,80 @@ fn enrollment_validation_and_failed_exec_race() -> Result<()> {
         }
     }
     ensure!(winners == 1 && !root.join("enrollment").exists());
+    // No inherited scratch authority in an ordinary management launch.
+    let disk = root.join("scratch.raw");
+    ensure!(!disk.exists());
+    for (stage, size) in [
+        ("pc-usb-lab\n", 66u64 << 20),
+        ("pi-usb-lab\n", 96u64 << 20),
+        ("pc-usb-full\n", 8_000_000_000),
+        ("pi-usb-full\n", 16_000_000_000),
+    ] {
+        write("rootfs/etc/stage", stage.as_bytes())?;
+        for alias in [false, true] {
+            if alias {
+                symlink("linux", &disk)?;
+            } else {
+                write("scratch.raw", b"keep")?;
+            }
+            manifest()?;
+            let err = refusal(launch().output()?)?;
+            ensure!(
+                err.contains("cannot create fresh USB scratch disk")
+                    && !root.join("enrollment").exists(),
+                "{err}"
+            );
+            ensure!(
+                fs::read(&disk)?
+                    == if alias {
+                        b"linux".as_slice()
+                    } else {
+                        b"keep".as_slice()
+                    }
+            );
+            fs::remove_file(&disk)?;
+        }
+        manifest()?;
+        ensure!(refusal(launch().output()?)?.contains("cannot execute management QEMU"));
+        ensure!(
+            disk.metadata()?.len() == size && disk.metadata()?.permissions().mode() & 0o077 == 0
+        );
+        fs::remove_file(&disk)?;
+    }
     ensure!(refusal(launch().output()?)?.contains("enrollment unavailable"));
+    Ok(())
+}
+
+// Require exactly one gzip member and at most 64 KiB of decoded evidence.
+fn read_gzip_64k(dir: &Path, name: &str) -> Result<Vec<u8>> {
+    use std::io::Read;
+    let raw = fs::read(dir.join(name))?;
+    let mut reader = flate2::bufread::GzDecoder::new(raw.as_slice());
+    let mut data = Vec::new();
+    (&mut reader).take(65537).read_to_end(&mut data)?;
+    ensure!(reader.get_ref().is_empty() && data.len() <= 65536);
+    Ok(data)
+}
+
+#[test]
+fn archive_member_bounds() -> Result<()> {
+    use flate2::{write::GzEncoder, Compression};
+    use std::io::Write;
+    let tmp = tempfile::tempdir()?;
+    let decode = |bytes: &[u8]| {
+        fs::write(tmp.path().join("record.gz"), bytes)?;
+        read_gzip_64k(tmp.path(), "record.gz")
+    };
+    let member = |size| -> Result<Vec<u8>> {
+        let mut stream = GzEncoder::new(Vec::new(), Compression::fast());
+        stream.write_all(&vec![42; size])?;
+        Ok(stream.finish()?)
+    };
+    let valid = member(65536)?;
+    ensure!(decode(&valid)? == vec![42; 65536]);
+    ensure!(decode(&member(65537)?).is_err());
+    ensure!(decode(&valid[..valid.len() - 1]).is_err());
+    ensure!(decode(&[valid.clone(), member(0)?].concat()).is_err());
+    ensure!(decode(&[valid, vec![0]].concat()).is_err());
     Ok(())
 }

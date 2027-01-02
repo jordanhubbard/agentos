@@ -1,0 +1,7 @@
+#468. Collect all nine exact Ubuntu source package versions identified
+in the keyboard installer review. Pin snapshot InRelease hashes and
+verify signatures with the Ubuntu archive keyring. Bind compressed
+main Sources indexes and each complete source stanza SHA-256 set.
+Retain archives privately, verify again offline, exercise missing
+and altered inputs and test source unpacking. No target writes or
+redistribution approval. No inference about unlisted components.

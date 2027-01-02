@@ -1,0 +1,22 @@
+{
+  "inventory_only": true,
+  "pc99": {
+    "bytes": 201327104,
+    "path": "/dev/sdc",
+    "sequence": 13,
+    "serial": "THREE"
+  },
+  "pi5b": {
+    "bytes": 136315904,
+    "path": "/dev/sda",
+    "sequence": 11,
+    "serial": "ONE"
+  },
+  "schema": 1,
+  "setup": {
+    "bytes": 251660288,
+    "path": "/dev/sdb",
+    "sequence": 12,
+    "serial": "TWO"
+  }
+}

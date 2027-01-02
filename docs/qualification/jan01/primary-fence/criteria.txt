@@ -1,0 +1,9 @@
+#468. Arm a local Linux pidfd watchdog before the private Arm target runs.
+After three exact frames and an active worker, kill only the owned manager.
+Require automatic target SIGKILL and observed target death within 2 s of
+starting the injection, verified by wait, with no QMP quit, new UART
+request or placement success. Require same interrupted journal entry,
+exact wire at exit, and replacement placement on both original QEMU disks
+after reaping. Test live retention, target first, stopped target, unrelated
+survivor and already reaped input. Repeat the unfenced observation.
+No host outage, partition, physical fence or job replay claim.

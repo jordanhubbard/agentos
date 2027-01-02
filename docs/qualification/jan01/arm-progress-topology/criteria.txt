@@ -1,0 +1,11 @@
+#468. Two passes in reverse order on CPUs 16-23, each trial sequential:
+direct alone, disk paired, disk alone, direct paired, then reverse.
+Keep the same stock Arm payload (cmp FAT member), default TCG, budgets,
+KVM SSH runtime, progress protocol and 4096 minimum. Paired treatment
+includes PC99 boot, 32 calls, identity tests, elapsed delay and placement
+with two managers. Single uses one. Require every scheduled job and
+inspection, complete frames, unchanged final state. Record failed trials
+and skip no scheduled cases. Separately sample TCG CPU and runnable wait
+near third and fourth wire replies. Do not treat sampled times as exact
+manager waits. Use this diagnostic to narrow failures, not to certify
+performance, change reservations or remove PC checks. No hardware use.

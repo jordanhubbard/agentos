@@ -1,0 +1,25 @@
+dc929834743d1864749e4a6a7ed7e5751784dc6a
+23960bdfa54176fccc13c291c217898bfc7e5ee4
+5f035999ad0052b14d35c5edd0eb6a32c70c44f0
+ef3c26021fc280c6f2f6cf62441c435749cf9122652402928a0e53f82a53fd10  Cargo.lock
+d69ab9bbee12fb91afb837ab3c8b1e4558dd5f17681e7d75748bccc877398569  mk/qualification.mk
+/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review
+/var/tmp/aos-verified.cUhOL0om/other
+Sat Jan  2 05:20:49 UTC 2027
+Linux 7.0.0-56-generic x86_64 GNU/Linux
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+binary: rustc
+commit-hash: 88d9e12ae178fab0fb5cc050a94da85685d449ea
+commit-date: 2026-08-18
+host: x86_64-unknown-linux-gnu
+release: 1.98.0
+LLVM version: 22.1.8
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+GNU ld (GNU Binutils for Ubuntu) 2.46
+GNU strip (GNU Binutils for Ubuntu) 2.46
+tar (GNU tar) 1.35
+GNU Make 4.4.1
+29aaed3f6018e7e656acf98063c61287e4b9ffa3a45df57994c2d0f601aa1187  _build/receiver-cargo/debug/agentos-media
+29aaed3f6018e7e656acf98063c61287e4b9ffa3a45df57994c2d0f601aa1187  /var/tmp/aos-verified.cUhOL0om/other/_build/receiver-cargo/debug/agentos-media
+    Build ID: 43ccbb6a31ad567a1a3c819db5c6c9bd07ab3977

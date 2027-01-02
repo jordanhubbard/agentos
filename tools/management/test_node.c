@@ -37,7 +37,7 @@ static void invoke(int expected, const char *output)
     if (!child) {
         assert(freopen(output, "w", stdout));
         char *args[] = {"aos-node", "1", "status", NULL};
-        exit(run_node(3, args, "lock", "wire", "claim"));
+        exit(run_node(3, args, "lock", "wire", "claim", "short"));
     }
     int status;
     assert(waitpid(child, &status, 0) == child);
@@ -92,7 +92,7 @@ static int accepts(arm_request_t q, arm_reply_t r)
 }
 
 // Wire-level component test. The paired QEMU test supplies real responses.
-enum scenario { CLEAN, STALE, FLAT, REGRESS, FOREIGN, UNSTABLE, SHORT, INTERRUPT, CLOCK_ERROR, EARLY };
+enum scenario { CLEAN, STALE, FLAT, REGRESS, FOREIGN, UNSTABLE, SHORT, INTERRUPT, CLOCK_ERROR, EARLY, NO_SERVICE, EXTRA_SERVICE };
 #define JOB_ID "fedcba9876543210fedcba9876543210"
 static void inspect_case(char *id, int expected, const char *receipt)
 {
@@ -105,7 +105,7 @@ static void inspect_case(char *id, int expected, const char *receipt)
         assert(dup2(output[1], STDOUT_FILENO) == STDOUT_FILENO);
         close(output[1]);
         char *args[] = {"aos-node", "inspect", id, NULL};
-        exit(run_node(3, args, "guard", "absent-port", "claim"));
+        exit(run_node(3, args, "guard", "absent-port", "claim", "short"));
     }
     close(output[1]);
     int status;
@@ -114,6 +114,18 @@ static void inspect_case(char *id, int expected, const char *receipt)
     ssize_t size = read(output[0], data, sizeof data);
     assert(size == (ssize_t)strlen(receipt) && !memcmp(data, receipt, size));
     close(output[0]);
+}
+
+static void erase_service(arm_reply_t replies[6])
+{
+    for (unsigned i = 0; i < 6; ++i) {
+        arm_reply_t *r = &replies[i];
+        memset(r->counters[2], 0, sizeof r->counters[2]);
+        r->check = 0;
+        r->check = checksum(r, sizeof *r);
+    }
+    const char *reason = progress_error(replies);
+    assert(reason && !strcmp(reason, "service"));
 }
 
 static void inspect_cases(int fd, const char *receipt)
@@ -142,6 +154,11 @@ static void inspect_cases(int fd, const char *receipt)
         assert(pwrite(fd, &bad, sizeof bad, 0) == sizeof bad);
         inspect_case(JOB_ID, 1, "");
     }
+    // Valid checksum, monotonic counts, stable STOP, no matching service work.
+    progress_claim_t forged = saved;
+    erase_service(forged.replies);
+    assert(pwrite(fd, &forged, sizeof forged, 0) == sizeof forged);
+    inspect_case(JOB_ID, 1, "");
     assert(pwrite(fd, &saved, sizeof saved, 0) == sizeof saved);
     assert(!ftruncate(fd, sizeof saved + 1));
     inspect_case(JOB_ID, 1, "");
@@ -152,6 +169,55 @@ static void inspect_cases(int fd, const char *receipt)
     close(guard);
     assert(!unlink("guard"));
     puts("PASS: read-only Arm recovery, lock, lengths, ID and six altered replies");
+}
+
+static void short_cases(void)
+{
+    progress_claim_t job;
+    uint64_t ns;
+    assert(read_short("short", JOB_ID, &job, &ns));
+    assert(ns >= 500000000 && count(&job.replies[3], 0) == 3840);
+    assert(!read_short("short", "00000000000000000000000000000000", &job, &ns));
+    int fd = open("short", O_RDWR);
+    struct stat st;
+    short_record_t original;
+    assert(fd >= 0 && !fstat(fd, &st) && !(st.st_mode & 077));
+    assert(read(fd, &original, sizeof original) == sizeof original);
+    save_short("short", &job, 8000000000ULL);
+    uint64_t repeated;
+    assert(read_short("short", JOB_ID, &job, &repeated) && repeated == ns);
+    for (unsigned i = 0; i < 6; ++i) {
+        short_record_t bad = original;
+        bad.job.replies[i].seq ^= 1;
+        bad.job.replies[i].check ^= 1;
+        assert(pwrite(fd, &bad, sizeof bad, 0) == sizeof bad);
+        assert(!read_short("short", JOB_ID, &job, &ns));
+    }
+    for (unsigned i = 0; i < 2; ++i) {
+        short_record_t bad = original;
+        uint64_t duration = i ? 10000000000ULL : 499999999;
+        memcpy(bad.duration, &duration, sizeof duration);
+        assert(pwrite(fd, &bad, sizeof bad, 0) == sizeof bad);
+        assert(!read_short("short", JOB_ID, &job, &ns));
+    }
+    // A well-formed successful transcript cannot serve as a short refusal.
+    short_record_t success = original;
+    success.job.replies[3].counters[0][1] = 16;
+    success.job.replies[3].counters[2][1] = 16;
+    success.job.replies[3].check = 0;
+    success.job.replies[3].check = checksum(&success.job.replies[3], sizeof(arm_reply_t));
+    assert(!progress_error(success.job.replies));
+    assert(pwrite(fd, &success, sizeof success, 0) == sizeof success);
+    assert(!read_short("short", JOB_ID, &job, &ns));
+    assert(pwrite(fd, &original, sizeof original, 0) == sizeof original);
+    assert(!ftruncate(fd, sizeof original + 1) && !read_short("short", JOB_ID, &job, &ns));
+    assert(!ftruncate(fd, sizeof original - 1) && !read_short("short", JOB_ID, &job, &ns));
+    assert(!close(fd) && !unlink("short") && !mkfifo("short", 0600));
+    assert(!read_short("short", JOB_ID, &job, &ns));
+    assert(!unlink("short") && !symlink("claim", "short"));
+    assert(!read_short("short", JOB_ID, &job, &ns));
+    assert(!unlink("short"));
+    puts("PASS: short evidence bound to request, six frames, interval and file shape");
 }
 
 static void job_exchange(enum scenario mode)
@@ -180,7 +246,7 @@ static void job_exchange(enum scenario mode)
         reject_clock = mode == CLOCK_ERROR;
         premature = mode == EARLY;
         alarm(5);
-        progress(wire[1], claim, JOB_ID);
+        progress(wire[1], claim, JOB_ID, "short");
         if (mode == INTERRUPT) assert(caught == SIGUSR1 && interrupted == 1);
         exit(0);
     }
@@ -204,6 +270,10 @@ static void job_exchange(enum scenario mode)
         if (mode == FOREIGN && seq >= 4) r.counters[1][0] = 1;
         if (mode == UNSTABLE && seq == 6) r.counters[0][0] = 1;
         if (mode == SHORT && seq == 4) r.counters[0][1] = 15;
+        if (seq >= 4 && mode != NO_SERVICE) {
+            r.counters[2][1] = r.counters[0][1];
+            r.counters[2][0] = mode == EXTRA_SERVICE ? 5 : seq == 4 ? 3 : 4;
+        }
         r.check = checksum(&r, sizeof r);
         if (mode == INTERRUPT && seq == 3) assert(!clock_gettime(CLOCK_MONOTONIC, &begin));
         if (mode == INTERRUPT && seq == 4) {
@@ -227,7 +297,8 @@ static void job_exchange(enum scenario mode)
     close(errors[0]);
     assert(bytes >= 0 && bytes < (ssize_t)sizeof message);
     static const char *const reasons[] = {NULL, "unexpected progress state", "(flat ",
-        "(regression ", "(foreign ", "(unstable ", "(short before=0 after=3840)", NULL, "progress clock", "progress clock"};
+        "(regression ", "(foreign ", "(unstable ", "(short before=0 after=3840)", NULL, "progress clock", "progress clock",
+        "(service ", "(service "};
     if (mode == INTERRUPT) {
         uint64_t ns;
         assert(sscanf(message, "interval_ns=%" SCNu64, &ns) == 1 && ns >= 500000000);
@@ -237,21 +308,48 @@ static void job_exchange(enum scenario mode)
     ssize_t n = read(output[0], receipt, sizeof receipt);
     if (mode == CLEAN || mode == INTERRUPT) {
         assert(n > 0 && n < (ssize_t)sizeof receipt);
-        assert(!strcmp(receipt, "{\"request\":\"" JOB_ID "\",\"before\":0,\"after\":4096,\"stopped\":[4096,0,0,0],"
+        assert(!strcmp(receipt, "{\"request\":\"" JOB_ID "\",\"before\":0,\"after\":4096,\"stopped\":[4096,0,4100,0],"
                                 "\"seq\":6,\"epoch\":2,\"retired\":1}\n"));
         inspect_cases(claim, receipt);
     } else assert(n == 0 && lseek(claim, 0, SEEK_END) == 0);
+    if (mode == SHORT) short_cases();
+    else assert(access("short", F_OK) == -1 && errno == ENOENT);
     close(claim);
     assert(!unlink("claim"));
     close(wire[0]);
     close(output[0]);
 }
-int main(void)
+static void replay_frames(void)
 {
+    unsigned accepted = 0, short_count = 0;
+    arm_reply_t replies[6];
+    size_t n;
+    while ((n = fread(replies, 1, sizeof replies, stdin))) {
+        assert(n == sizeof replies);
+        const char *reason = progress_error(replies);
+        if (reason) {
+            assert(!strcmp(reason, "short"));
+            ++short_count;
+        } else ++accepted;
+        erase_service(replies);
+    }
+    assert(feof(stdin) && !ferror(stdin) && short_count == 48 && accepted == 86);
+    printf("PASS: service archive: %u short, %u at or over floor, %u altered refusals\n",
+           short_count, accepted, short_count + accepted);
+}
+
+int main(int argc, char *argv[])
+{
+    if (argc == 2 && !strcmp(argv[1], "--frames")) {
+        replay_frames();
+        return 0;
+    }
+    assert(argc == 1);
     assert(!unsetenv("AOS_PROGRESS_TIMING"));
     exchanges();
     alarm(30);
-    for (int mode = CLEAN; mode <= EARLY; ++mode) job_exchange(mode);
+    for (int mode = CLEAN; mode <= EXTRA_SERVICE; ++mode) job_exchange(mode);
+    puts("PASS: missing and excessive service denials produce no receipt");
     alarm(0);
     puts("PASS: interrupted deadline preserved, clock error and early return stopped without receipt");
     puts("PASS: progress sequence, stale state, flat, regressing, foreign, unstable and short counts");

@@ -1,0 +1,8 @@
+#468 QEMU only. Build a credential-free setup image with the two
+admission disks. No installer NIC or SSH server. Show local inventory,
+cancel both selections without writes, then confirm by serial using
+USB keyboard input. Require readback activity, both pinned hashes,
+poweroff and unchanged setup image. Remove staging sources. Verify
+both output file identities through placement, manager teardown and
+a separate saved boot with fresh credentials. Refuse setup enrollment
+and a changed input. Preserve SSH installer regressions.

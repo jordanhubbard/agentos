@@ -2551,6 +2551,28 @@ screen. Disk inspection and process observations remain separate.
 No monitor or guest authority is transferred to the manager by the
 display protocol.
 
+### Optional PC firmware consent
+
+The [consent image](qualification/jan02/pc-consent/) puts a small
+[UEFI loader](../boards/installer/consent.c) ahead of the existing
+diagnostic. Its firmware scan codes and timer decide whether to call
+LoadImage with the embedded EFI bytes. This adds firmware console input,
+output, timer, image loading and reset behavior to the assumptions for
+local startup. Firmware is already privileged. No driver, port, IRQ or
+keyboard capability is passed to an agent by the loader.
+
+A console source can synthesize either key. USB is the only keyboard
+in this QEMU fixture, but UEFI ConIn can combine multiple inputs.
+Removing or replacing the wrapper, using alternate media or controlling
+the firmware can bypass this decision. Trust the builder, the disk,
+firmware configuration and console operators. There is no authenticated
+principal, protected boot chain, revocable lease or durable consumption
+record. The display is an observation on trusted equipment. The PC99
+COM1 root admission build below remains a distinct protocol.
+
+[Keyboard installer option 6](qualification/jan02/keyboard-consent/) binds the selected source and EFI partition to the two USB boot outcomes. The host test controls QMP and can synthesize the keyboard and screen. Trust the private builder and retain the transport digest independently. No SSH credentials or Pi UART control are added.
+[Option 7](qualification/jan02/ssh-local-keys/) retains that PC predicate with a separate root SSH environment. Root can rewrite attached media and misrepresent telemetry. The display relay cannot authenticate firmware or grant startup authority. The host alone drives the emulated keyboard.
+
 ### PC99 opt-in boot admission
 
 The [diagnostic admission build](qualification/dec31/pc-admission/)
@@ -3250,6 +3272,28 @@ emulator observation point. No physical USB serial connection or HP
 firmware redirection is established. Root can change management logs and
 re-enable credentials. Keep an independent host record and terminate the
 VM on loss of trust. These instruments provide no new formal assurance.
+
+The Arm virt Linux manager can retain one [short progress diagnostic](qualification/jan01/arm-short/)
+in /run/progress.short. It is visible to the trusted root operator. A
+matching inspection under the armed guard returns only a failure with
+counter and timing details. The diagnostic cannot confirm a job or
+authorize a new exchange. It contains unencrypted manager-local data
+and can be replaced by root. Preserve external observations before
+destroying the manager. Never clear the guard to recover a job.
+
+The [USB installation lab](qualification/dec31/usb-ssh/) extends only
+the explicit pc-usb-lab and pi-usb-lab management roles and their
+[full-size variants](qualification/dec31/usb-full/), pc-usb-full and
+pi-usb-full. The Linux manager trusts libzstd to decode a bounded frame
+and Linux memfd seals to preserve staged bytes after verification. The trusted
+launcher creates a new regular file after consuming enrollment. QEMU
+exposes that file through a synthetic USB controller to Linux root.
+A failed launch can leave an unused or partial scratch file. The operator
+can bypass the writer from the administrative shell. Digest checks and
+confirmation guard against mistakes by a trusted operator. They do not
+constrain that principal. The host controls QEMU, input provenance,
+SSH pin distribution and storage. No additional device authority reaches
+a seL4 protection domain. The other management roles remain diskless.
 
 The [management launcher](../xtask/src/bin/agentos-management.rs)
 consumes one local enrollment before starting the service VM.
@@ -4325,3 +4369,111 @@ not inspect service memory or establish confidentiality of valid status
 counters. The optional lab binding uses the existing UART notification.
 It changes the scheduling context available to the driver and requires
 separate temporal isolation evidence before deployment.
+
+### Standalone UEFI preparation environment
+
+The [private installer](qualification/dec31/usb-boot/) boots a separate
+Linux administrative system from an unsigned GRUB EFI application.
+Its build host, receipt and archive selection, firmware, boot device,
+Linux drivers, initramfs, local keyboard, display, Dropbear and SSH
+operator are trusted. This environment can see real devices on a physical
+host. Neither a local administrator nor the remote root shell is confined
+by the menu. Use an isolated management machine and network. Firmware
+trust, Secure Boot, unattended revocation and tamper detection on boot
+are outside this test. Media contain a reusable private host key and an
+authorized public key. The single-use enrollment of the virtual management
+launcher does not apply. Rebuild with fresh keys after loss or rotation.
+
+The [wired installer](qualification/dec31/usb-realtek/) also trusts
+phylink, the Realtek PHY and r8169 modules, NIC firmware and any devices
+they probe. Drivers may bind devices before the SSH eligibility check.
+Only a sole non-loopback eth0 reporting PCI 8086:100e or 10ec:8168
+can receive the static installer address at startup. This is a one-time
+configuration check. PCI IDs cannot authenticate the management segment.
+Keep every port physically isolated throughout boot and operation.
+
+The two payloads and raw digests live inside the same initramfs. Trust
+their provenance before building. The [packaging checks](qualification/dec31/usb-capacity/)
+use the provision verifier, zstd, GPT, partition and FAT tools on the build
+host. They bind the private staged archives to the supplied receipt.
+The receipt and build account must be trusted. USB serial confirmation and the advisory
+writer lock help prevent operator errors. They cannot authenticate a
+physical reader or exclude another root process. The writer copies only
+the selected diagnostic disk. SSH credentials and the Linux installer
+are absent from that payload. There is no new seL4 device grant.
+
+The optional [USB console reader](qualification/dec31/usb-gateway/) adds
+Linux usbserial and ftdi_sio to this management environment on root request.
+Adapter identity is operator inventory, not authentication. The console
+stream is untrusted and may contain private boot logs or terminal controls.
+Only a physically receive-only connection can exclude signals back to
+the target. Root can replace the reader and change tty settings.
+
+The [detached USB collector](qualification/dec31/usb-monitor/) retains up
+to two 1 MiB segments across operator disconnects. USB snapshots use a
+fresh collector UUID for the cursor namespace. The segments, listener
+and identity are under Linux root control. Readers require liveness and
+a stable session. A restart discards buffered data. Record a gap and
+start a fresh private archive after any collector or adapter loss.
+
+### USB-installed admission pair in QEMU
+
+[USB placement](qualification/dec31/usb-pair/) uses a separate, explicitly
+labelled emulator menu. It binds the PC99 challenge disk and Arm virt
+control disk to independent known hashes. The latter still requires the
+pinned Arm virt boot ROM. These are different machines and inputs from
+the PC and Raspberry Pi diagnostics. The temporary operator is root in
+the installer. Booting the two resulting USB backings transfers no SSH
+key to the runtime managers. Each runtime manager receives a fresh key
+and its own diagnostic channel. Both reject the installer identity.
+The test host remains privileged over QEMU, credential staging, channels,
+placement, the journal and the storage namespace. A retained descriptor
+and before/after hashes detect replacement or persistent change at those
+checks. They cannot exclude a malicious host or transient substitution.
+A journal receipt describes a previous operation. It does not grant
+permission to launch it again or demonstrate crash recovery of its state.
+
+### Experimental Arm primary UART handoff
+
+In the separate release-kernel lab only, serial_pd receives the uncached
+primary PL011 page at 0x09000000 on virt or UART10 at 0x107d001000 on
+Pi 5B. This replaces the second UART mapping. There is no IRQ or DMA
+grant. The loader and firmware are trusted to relinquish the device
+before PD startup. The kernel must have printing disabled. Runtime
+queues, controller and admission rights follow the QEMU Arm admission
+port above. The entire serial peer, cable, boot chain and launcher are
+trusted. Any sender can issue management commands. The readiness marker
+is framing only. Never expose this lab port to an untrusted link.
+No hardware deployment or exclusive physical ownership is established.
+
+[Single-UART SSH lab](qualification/jan01/primary-ssh/) adds the Linux
+agentos-primary process, its host and terminal configuration to this trust
+boundary. The dedicated arm-runtime management VM, its root operator and
+both local sockets have full control authority. The program accepts an
+already configured read/write FD, forwards boot bytes only to the diagnostic
+collector and permits one request at a time on the separate control socket
+after the boot markers. Peer credentials identify the expected local UID
+and manager PID, assuming a trusted host and fresh session. Markers and
+XOR cannot authenticate the board or protect against resets, PID reuse or
+a compromised manager. A lost response leaves execution uncertain. Never
+reuse the session after failure. The read-only agentos-uart path and
+existing two-UART profile remain separate.
+
+The [primary manager-loss test](qualification/jan01/primary-loss/)
+uses the trusted host as the independent QEMU fence. A manager exit
+or serial disconnect alone cannot establish worker termination. The
+operator journal requires cooperative current writers on one private
+Linux filesystem with directory locking and O_TMPFILE. The 4,096-request
+limit applies to both unconfirmed and completed intents. Host compromise,
+rollback, journal replacement or writers ignoring the advisory lock can
+invalidate the evidence. The lock serializes local file publication only.
+
+The [SSH setup USB job](qualification/jan01/usb-progress/) adds an
+explicitly bidirectional FTDI path on the dedicated Linux option 5
+manager. Trust the manager kernel, USB stack, root operator, cable,
+boot firmware and target. A USB serial string identifies inventory only.
+Boot messages and XOR cannot authenticate the target. The console reader
+remains read-only. Its advisory lock and the single-use job guard cannot
+restrain root or prevent electrical traffic during reset. Power loss
+destroys the manager's volatile claim. A timeout, crash or lost channel
+does not establish retirement. Independent target fencing is required.

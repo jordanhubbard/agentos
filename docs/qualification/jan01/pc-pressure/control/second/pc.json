@@ -1,0 +1,20 @@
+{
+  "arm_manager": "6215a746-5e34-4980-9f3f-f7f4af77ca5b",
+  "arm_pid": 2521938,
+  "duplicate_refused": true,
+  "launch_to_reply_us": 4516995,
+  "pc_pid": 2534513,
+  "placement": {
+    "job": "pc99-reconcile",
+    "manager": "f8c89896-a8af-4352-a9ce-3fdc56cc811f",
+    "members": 2,
+    "receipt": {
+      "calls": 32,
+      "challenge": 4529519551,
+      "request": "fccdffde9447719937e79fec8864b6af",
+      "retired": true
+    }
+  },
+  "reply_discarded": true,
+  "revoked": true
+}

@@ -1,0 +1,28 @@
+{
+  "bytes": 8000000000,
+  "granted": {
+    "delay_ms": 0,
+    "elapsed_ms": 3388,
+    "keys": [
+      "f10",
+      "f6"
+    ],
+    "marker": true,
+    "name": "grant",
+    "verdict": "e2afb66a68c9369b15bc9d987c782fd4cabec0be445ef778c9226fa1f3a86ab7"
+  },
+  "passed": true,
+  "physical": false,
+  "refused": {
+    "delay_ms": 0,
+    "elapsed_ms": 471,
+    "keys": [
+      "f6"
+    ],
+    "marker": false,
+    "name": "wrong",
+    "verdict": "cef529c5f814eb693cb25c4636914195791e25ec72509798288812d04961d1c0"
+  },
+  "sha256": "285474394906fa6e067a0d8144a74b330107c170d733085b6b7042189a509489",
+  "source": "bfc28b5468e6bd1f799b31b42d277ce6b1ea287c689ce2bfb8bcbce11ff7c0dc"
+}

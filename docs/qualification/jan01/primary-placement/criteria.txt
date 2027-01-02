@@ -1,0 +1,11 @@
+#468. Rehearse two-target admission with the keyboard-only primary kit.
+Verify both held disks before and after each boot and no cancellation writes.
+Use release virt with the single UART and PC99 with its own channel. First
+require actual agentos-place submissions on both, cross-identity refusals,
+PC challenge and 32 survivor calls, Arm >=4096 and increasing, duplicate
+refusal, retirement, key revocation, clean shutdown of Arm and PTY hangup.
+Second fresh boot with different managers must reconcile both withheld
+submission replies without rerunning jobs. Match the first six Arm frames
+to placement and the remaining eight to SSH. Reject counter tampering even
+with repaired XOR. Preserve previous 14-frame direct checks. Do not claim
+migration, physical acceptance, cluster consensus or crash recovery.

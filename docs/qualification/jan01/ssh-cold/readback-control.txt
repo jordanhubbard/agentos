@@ -1,0 +1,4 @@
+  /dev/sda  201327104 bytes  USB AOS-SCRATCH  seq 11  read-only
+Verified read-only /dev/sda USB AOS-SCRATCH seq 11 bytes 201327104 SHA-256 7aa9cd0c731689587d548d194651ee8e9641c1c0e131f89603fa6a1556667ae7
+writer-exit=0
+[    1.702299] reboot: Power down

@@ -1,0 +1,8 @@
+#468 private Arm virt only. Compare 2000/10000 to 1000/5000 us for
+first only. Preserve all priorities, user ELFs, CNode details, SDK,
+controller, pressure and SSH admission. Debug readiness for both.
+Order stock half half stock half stock stock half, cores 16-23.
+Require eight new manager IDs, staged image pins including any failures,
+matching six replies and inspection. Keep the 4096 rule. Candidate needs
+4/4, higher minimum count and no larger maximum submission time than
+stock. No promotion based on this small screen alone.

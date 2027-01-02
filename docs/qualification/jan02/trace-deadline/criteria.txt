@@ -1,0 +1,7 @@
+Replay fifo25, serial32, rq20 and the interrupted fifo32 with original pins.
+For each complete boot split the 100 pending intervals by order. Count
+intervals at least 500 and 750 ms, and control larger than remaining
+headroom. Report a same-generation decomposition at each parity maximum.
+Reject incomplete vectors, zero terms, expired windows and overlapping
+durations. Check exact boundaries. Keep the stopped generation separate
+and require fifo32-screen rejection. No new qualification or cost adjustment.

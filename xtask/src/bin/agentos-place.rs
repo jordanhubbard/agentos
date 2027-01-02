@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//! Private loopback SSH managers. Fixed diagnostic jobs, no failover.
+//! Private IPv4 SSH managers. Fixed diagnostic jobs, no failover.
+#[path = "console_io/enrollment.rs"]
+mod enrollment;
+#[path = "place/inventory.rs"]
+mod inventory;
+#[cfg(test)]
+use inventory::loopback;
+use inventory::{inventory, valid_boot, Member};
 #[path = "place/journal.rs"]
 mod journal;
 use anyhow::{ensure, Context, Result};
@@ -10,60 +17,53 @@ use std::{
     process::{Command, Stdio},
 };
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Member {
-    boot: String,
-    port: u16,
-    identity: String,
-    known_hosts: String,
-}
-
-fn valid_boot(boot: &str) -> bool {
-    boot.len() == 36
-        && boot.bytes().enumerate().all(|(j, b)| {
-            if matches!(j, 8 | 13 | 18 | 23) {
-                b == b'-'
-            } else {
-                b.is_ascii_hexdigit()
-            }
-        })
-}
-
-fn inventory(raw: &str) -> Result<Vec<Member>> {
-    let nodes: Vec<Member> = serde_json::from_str(raw)?;
-    ensure!((1..=16).contains(&nodes.len()), "expected 1..16 managers");
-    for (i, node) in nodes.iter().enumerate() {
-        ensure!(
-            node.port != 0 && valid_boot(&node.boot),
-            "invalid manager identity"
-        );
-        ensure!(
-            nodes[..i]
-                .iter()
-                .all(|p| p.port != node.port && p.boot != node.boot),
-            "duplicate manager"
-        );
-        for path in [&node.identity, &node.known_hosts] {
-            ensure!(
-                path.starts_with('/')
-                    && path
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b"/._-".contains(&b)),
-                "unsafe credential path"
-            );
-        }
+fn usb_inventory(boot: &str) -> Result<(Vec<Member>, Option<tempfile::NamedTempFile>)> {
+    if ["MGMT_ENROLLMENT", "MGMT_HOST_SHA256", "MGMT_LOOPBACK_PORT"]
+        .iter()
+        .all(|key| env::var_os(key).is_none())
+    {
+        return Ok((inventory(&env::var("MGMT_POOL")?)?, None));
     }
-    Ok(nodes)
+    ensure!(
+        env::var_os("MGMT_POOL").is_none(),
+        "ambiguous USB inventory"
+    );
+    let (key, text) = enrollment::credentials(
+        &env::var("MGMT_ENROLLMENT").context("MGMT_ENROLLMENT required")?,
+        &env::var("MGMT_HOST_SHA256").context("MGMT_HOST_SHA256 required")?,
+    )?;
+    let local = env::var_os("MGMT_LOOPBACK_PORT")
+        .map(|_| env::var("MGMT_LOOPBACK_PORT"))
+        .transpose()?
+        .map(|p| p.parse())
+        .transpose()?;
+    let (address, port) = enrollment::endpoint(local)?;
+    let hosts = endpoint_hosts(&key, &text, address, port)?;
+    let node = Member {
+        boot: boot.to_owned(),
+        address: address.parse()?,
+        port,
+        identity: key.to_str().context("invalid operator path")?.to_owned(),
+        known_hosts: hosts
+            .path()
+            .to_str()
+            .context("invalid host path")?
+            .to_owned(),
+    };
+    Ok((inventory::validated(vec![node])?, Some(hosts)))
 }
 
 impl Member {
     fn ssh(&self, command: &str) -> Result<String> {
+        self.ssh_bounded(command, "16")
+    }
+
+    fn ssh_bounded(&self, command: &str, seconds: &str) -> Result<String> {
         let mut child = Command::new("timeout")
             .args([
                 "-k",
                 "2",
-                "16",
+                seconds,
                 "ssh",
                 "-T",
                 "-F",
@@ -81,7 +81,8 @@ impl Member {
             .arg(&self.identity)
             .arg("-p")
             .arg(self.port.to_string())
-            .args(["root@127.0.0.1", command])
+            .arg(format!("root@{}", self.address))
+            .arg(command)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .spawn()?;
@@ -102,6 +103,7 @@ impl Member {
         let (boot, role) = reply.split_once('\n').context("missing role")?;
         ensure!(boot == self.boot, "stale manager boot");
         match role {
+            "usb-menu\n" if expected == "usb-menu" => Ok(true),
             "runtime\n" => Ok(false),
             "arm-runtime\n" | "pc-runtime\n" => Ok(role.strip_suffix('\n') == Some(expected)),
             _ => anyhow::bail!("unexpected management role"),
@@ -127,11 +129,7 @@ fn receipt(text: &str, request: &str) -> Result<Receipt> {
             && r.seq == 6
             && r.epoch == 2
             && r.retired == 1
-            && r.before < r.after
-            && r.after >= 4096
-            && r.after <= r.stopped[0]
-            && r.stopped[1] == 0
-            && r.stopped[3] == 0,
+            && xtask::arm_progress::completed(r.before, r.after, r.stopped),
         "invalid progress receipt"
     );
     Ok(r)
@@ -187,12 +185,74 @@ fn validate_request(id: &str) -> Result<()> {
     Ok(())
 }
 
+// A dedicated setup manager is never selected by runtime discovery.
+// Its single cable and current boot must be explicitly named, even when
+// the configured inventory has only one entry.
+fn usb_job(job: &str, root: &std::path::Path) -> Result<()> {
+    let boot = env::var("MGMT_MANAGER")?;
+    let request = env::var("MGMT_REQUEST")?;
+    let serial = env::var("MGMT_USB_SERIAL")?;
+    let journal = journal::Journal::usb(root, &boot, &request, &serial)?;
+    let lookup = journal.manager_request();
+    if job == "usb-history" {
+        writeln!(std::io::stdout().lock(), "{}", journal.history()?)?;
+        return Ok(());
+    }
+    let submit = job == "usb-progress";
+    if !submit {
+        journal.check_intent()?;
+    }
+    let (pool, _hosts) = usb_inventory(&boot)?;
+    let node = pool
+        .iter()
+        .find(|n| n.boot == boot)
+        .context("unknown manager")?;
+    ensure!(node.eligible("usb-menu")?, "wrong manager role");
+    let guard = format!(
+        r#"test "$(cat /proc/sys/kernel/random/boot_id)" = '{boot}' && test "$(cat /etc/stage)" = usb-menu && test -x /bin/aos-usb-progress"#
+    );
+    let (args, timeout) = if submit {
+        // Option 4 also reports usb-menu. Reject it before reserving work.
+        node.ssh(&guard).context("control helper unavailable")?;
+        journal.reserve()?;
+        // This helper waits up to 30 s for a fresh boot before its 10 s job.
+        (format!("--start {lookup} {serial}"), "50")
+    } else {
+        (format!("--inspect {lookup}"), "16")
+    };
+    let result = node
+        .ssh_bounded(
+            &format!("{guard} && exec /bin/aos-usb-progress {args}"),
+            timeout,
+        )
+        .and_then(|s| parse_receipt(&s, lookup, false))
+        .context("placement unconfirmed, fence and reconcile before reuse")?;
+    journal
+        .complete(&result)
+        .context("journal completion unconfirmed, do not resubmit")?;
+    writeln!(
+        std::io::stdout().lock(),
+        "{}",
+        serde_json::json!({
+            "job": job, "manager": boot, "serial": serial, "request":request, "members":pool.len(), "receipt": result
+        })
+    )
+    .context("receipt output failed, do not resubmit")?;
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let job = env::args()
         .nth(1)
-        .context("expected journal-list, arm-progress, pc99-survivor, arm-reconcile, pc99-reconcile, arm-history or pc99-history")?;
+        .context("expected journal-list, arm-progress, pc99-survivor, arm-reconcile, pc99-reconcile, arm-history, pc99-history, usb-progress, usb-reconcile or usb-history")?;
     ensure!(env::args().count() == 2, "expected a single job");
     let storage = env::var_os("MGMT_JOURNAL").map(std::path::PathBuf::from);
+    if matches!(
+        job.as_str(),
+        "usb-progress" | "usb-reconcile" | "usb-history"
+    ) {
+        return usb_job(&job, storage.as_deref().context("MGMT_JOURNAL required")?);
+    }
     if job == "journal-list" {
         let rows = journal::list(storage.as_deref().context("MGMT_JOURNAL required")?)?;
         writeln!(std::io::stdout().lock(), "{rows}")?;
@@ -296,6 +356,41 @@ mod tests {
     use super::*;
     use serde_json::json;
     #[test]
+    fn bind_inventory_to_address_and_port() {
+        let arm = json!({"address":"10.77.0.11","port":22,"boot":"abababab-1111-1111-1111-111111111111","identity":"/lab/key","known_hosts":"/lab/known"});
+        let mut pc = arm.clone();
+        pc["boot"] = json!("12345678-abcd-1234-aaaa-123456789abc");
+        let pair = |pc: &serde_json::Value| inventory(&json!([arm, pc]).to_string());
+        assert!(pair(&pc).is_err());
+        pc["address"] = json!("10.77.0.12");
+        let parsed = pair(&pc).unwrap();
+        assert_eq!(parsed[0].port, parsed[1].port);
+        assert_ne!(parsed[0].address, parsed[1].address);
+        pc["boot"] = json!("ABABABAB-1111-1111-1111-111111111111");
+        assert!(pair(&pc).is_err());
+        let mut single = arm.clone();
+        single.as_object_mut().unwrap().remove("address");
+        assert_eq!(
+            inventory(&json!([single]).to_string()).unwrap()[0].address,
+            loopback()
+        );
+        for value in [
+            json!(null),
+            json!("127.1"),
+            json!("localhost"),
+            json!("10.0.1.2:22"),
+            json!("10.1.2.3\n"),
+            json!("-oProxyCommand=bad"),
+            json!("::1"),
+            json!([10, 77, 0, 11]),
+            json!("8.8.8.8"),
+            json!("169.254.169.254"),
+        ] {
+            single["address"] = value;
+            assert!(inventory(&json!([single]).to_string()).is_err(), "{single}");
+        }
+    }
+    #[test]
     fn validate_request_argument() {
         let valid = "0123456789abcdef0123456789abcdef";
         assert!(validate_request(valid).is_ok());
@@ -327,7 +422,7 @@ mod tests {
     }
     #[test]
     fn require_progress_and_retirement() {
-        let good = json!({"request":"test","seq":6,"epoch":2,"retired":1,"before":4095,"after":4096,"stopped":[4900,0,4900,0]});
+        let good = json!({"request":"test","seq":6,"epoch":2,"retired":1,"before":4095,"after":4096,"stopped":[4900,0,4903,0]});
         assert!(receipt(&good.to_string(), "test").is_ok());
         for (field, value) in [
             ("before", json!(4096)),
@@ -336,8 +431,10 @@ mod tests {
             ("seq", json!(5)),
             ("retired", json!(0)),
             ("epoch", json!(1)),
-            ("stopped", json!([4095, 0, 4900, 0])),
-            ("stopped", json!([4900, 1, 4900, 0])),
+            ("stopped", json!([4095, 0, 4098, 0])),
+            ("stopped", json!([4900, 1, 4903, 0])),
+            ("stopped", json!([4900, 0, 4900, 0])),
+            ("stopped", json!([4900, 0, 4905, 0])),
         ] {
             let mut bad = good.clone();
             bad[field] = value;
@@ -362,4 +459,45 @@ mod tests {
             assert!(pc_receipt(&bad.to_string(), "test").is_err());
         }
     }
+}
+fn endpoint_hosts(
+    key: &std::path::Path,
+    text: &str,
+    address: &str,
+    port: u16,
+) -> Result<tempfile::NamedTempFile> {
+    let name = if port == 22 {
+        address.to_owned()
+    } else {
+        format!("[{address}]:{port}")
+    };
+    enrollment::known_hosts(key, text, &name)
+}
+
+#[test]
+fn pinned_destination_lifetime() -> Result<()> {
+    use enrollment::endpoint;
+    use std::{fs, os::unix::fs::MetadataExt};
+    let mut key = tempfile::NamedTempFile::new()?;
+    key.write_all(b"test")?;
+    let data = "A".repeat(68);
+    let text = format!("ssh-ed25519 {data} comment\n");
+    assert!(endpoint(Some(0)).is_err());
+    for (local, expected) in [
+        (None, "10.0.2.15"),
+        (Some(22), "127.0.0.1"),
+        (Some(8022), "[127.0.0.1]:8022"),
+    ] {
+        let (address, port) = endpoint(local)?;
+        let file = endpoint_hosts(key.path(), &text, address, port)?;
+        let path = file.path().to_owned();
+        assert_eq!(
+            fs::read_to_string(&path)?,
+            format!("{expected} ssh-ed25519 {data}\n")
+        );
+        assert_eq!(fs::metadata(&path)?.mode() & 0o077, 0);
+        drop(file);
+        assert!(!path.try_exists()?);
+    }
+    Ok(())
 }

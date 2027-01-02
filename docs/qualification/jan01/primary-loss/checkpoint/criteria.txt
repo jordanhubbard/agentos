@@ -1,0 +1,5 @@
+Host regression in seal_excludes_shared_mappings_and_old_writers. Keep all
+kernel seal assertions and do not retry the freeze operation. Show that an
+inherited mapping can reproduce EBUSY after parent munmap. Run the actual
+test alone in a bounded fresh process to exclude unrelated fork windows.
+Rerun exact and parallel suites. No production change or attribution claim.

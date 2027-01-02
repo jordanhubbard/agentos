@@ -1,0 +1,11 @@
+{
+  "job": "pc99-reconcile",
+  "manager": "fb6f84b6-9521-4530-8957-75acf12f1b28",
+  "members": 2,
+  "receipt": {
+    "calls": 32,
+    "challenge": 4652222987,
+    "request": "fccdffde9447719937e79fec8864b6af",
+    "retired": true
+  }
+}

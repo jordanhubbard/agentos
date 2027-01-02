@@ -1,0 +1,108 @@
+{
+  "profile": {
+    "schema": 1,
+    "passed": true,
+    "physical": false,
+    "diagnostic_only": true,
+    "installed_ssh": false,
+    "pi_executed": false,
+    "pi_uart_control": false,
+    "setup_bytes": 268435968
+  },
+  "enrollment": [
+    {
+      "passed": true,
+      "ready_ms": 7177,
+      "elapsed_ms": 11746
+    },
+    {
+      "passed": true,
+      "ready_ms": 7054,
+      "elapsed_ms": 11641
+    }
+  ],
+  "rotation": {
+    "passed": true,
+    "physical": false,
+    "persistent_revocation": false,
+    "writable_disks": 0,
+    "sessions": [
+      {
+        "root_pty": true,
+        "other_operator_denied": true,
+        "other_host_denied": true,
+        "reverse_denied": true,
+        "ram_removal_denied": true,
+        "arm_uart_bytes": null
+      },
+      {
+        "root_pty": true,
+        "other_operator_denied": true,
+        "other_host_denied": true,
+        "reverse_denied": true,
+        "ram_removal_denied": true,
+        "arm_uart_bytes": 3029
+      },
+      {
+        "root_pty": true,
+        "other_operator_denied": true,
+        "other_host_denied": true,
+        "reverse_denied": true,
+        "ram_removal_denied": true,
+        "arm_uart_bytes": 3031
+      }
+    ]
+  },
+  "write": {
+    "passed": true,
+    "physical": false,
+    "same_inodes_checked": true,
+    "ready_ms": 7055,
+    "elapsed_ms": 42656,
+    "pi_executed": false
+  },
+  "boots": [
+    "desktop-port",
+    "desktop-usb"
+  ],
+  "pi_payload_executed": false,
+  "observer": {
+    "physical": false,
+    "root_before_after": true,
+    "released": true,
+    "revoked_new_login": true
+  },
+  "operator": {
+    "display_frames": 1,
+    "text_frames": 2,
+    "uart_frames": 2,
+    "stale_denied": true,
+    "revoked": true
+  },
+  "debug": {
+    "passed": true,
+    "physical": false,
+    "writable_disks": 0,
+    "scratch_removed": true
+  },
+  "client": {
+    "passed": true,
+    "physical": false,
+    "writable_disks": 0,
+    "root_pty": true,
+    "menu_cancel": true,
+    "wrong_host_denied": true,
+    "wrong_operator_denied": true,
+    "revoked": true
+  },
+  "received": {
+    "passed": true,
+    "physical": false,
+    "writable_disks": 0,
+    "root_pty": true,
+    "menu_cancel": true,
+    "wrong_host_denied": true,
+    "wrong_operator_denied": true,
+    "revoked": true
+  }
+}

@@ -1,0 +1,13 @@
+#468. Test an opt-in host CPU / KVM PC99 target on this Intel host.
+Default EPYC-Milan-v2 TCG remains a separate configuration.
+Keep the pinned keyboard installer, PC99 and Arm disks, OVMF, q35,
+one vCPU per target, TCG Arm, the two KVM managers and all checks.
+For each trial require both fresh placements on the same two disks,
+four unique managers, 32 PC calls through retirement, Arm counter
+>=4096 in the existing sample, all 14 Arm replies per boot,
+discarded SSH submissions must succeed within their original client
+deadlines and both lost replies must be recovered read-only.
+Require launch evidence for both PC boots and matching PIDs.
+Pilot on CPUs 16,18,20,22. If PC admission works on the first boot,
+repeat on 0,2,4,6 and 16,18,20,22. Record all failures. No speedup
+attribution, physical, AMD KVM, guest VMX or default promotion claim.

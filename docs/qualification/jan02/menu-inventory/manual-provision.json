@@ -1,0 +1,42 @@
+{
+  "cleanup": {
+    "children_remaining": 0,
+    "owner_lost": false,
+    "reaped": [],
+    "scratch_removed": true,
+    "worker_status": "exit status: 0"
+  },
+  "elapsed_ms": 19634,
+  "error": null,
+  "evidence": {
+    "bundle": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/provision-VML7oj/boot-disks",
+    "cluster_installer": false,
+    "pc99": {
+      "archive": "agentos-pc99.raw.zst",
+      "archive_bytes": 1460772,
+      "archive_sha256": "e1ec3c6107e522750c2ea8569284b6471b9730f86a263d02f39a3a75a9103b8b",
+      "bytes": 201327104,
+      "disk_id": "CDAB1B9C-0B88-4FCD-A10F-AFA9B75C1168",
+      "fat_sha256": "f4c25dda445182522d56bb428b625b9ba01d49c35166ec8012bddaed0e20f0f9",
+      "file": "agentos-pc99.raw",
+      "sha256": "954c5f9a38615dd340fa88b27e515b6a90c829e7b1f8c373977dd8ce525846a9",
+      "source_sha256": "f243496e97fb36e0fbe2f80ceaa6874e8139ecb2cbe7e297a622530789dfb151"
+    },
+    "physical_boot_tested": false,
+    "physical_write": false,
+    "pi5b": {
+      "archive": "agentos-pi5b.raw.zst",
+      "archive_bytes": 1925513,
+      "archive_sha256": "cc4d0ee7b3aae0bde0553bac0e92f753f0a41bdc4fa4f58565cf4d0509c73db3",
+      "bytes": 136315904,
+      "disk_id": "0x414f5335",
+      "fat_sha256": "0e8273fa7220bd9df040dbd71be41eb56601ad424132cbf09d1ce69941e016a9",
+      "file": "agentos-pi5b.raw",
+      "sha256": "dab09125245e29e585b9b0d6b86201ee37bd36da020320bcf6a77e64677ab31b",
+      "source_sha256": "e7c5f29e0f5cdb007ba4787d0611a824ba2072563aa3b08b0968811989d0b58f"
+    }
+  },
+  "passed": true,
+  "schema": 1,
+  "suite": "provision"
+}

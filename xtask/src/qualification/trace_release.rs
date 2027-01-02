@@ -8,6 +8,10 @@ use crate::cmd_test::trace_slices;
 mod cursor;
 #[path = "trace_endpoint.rs"]
 mod endpoint;
+#[path = "trace_frame_group.rs"]
+mod frame_group;
+#[path = "trace_group37.rs"]
+mod group37;
 #[path = "trace_host_placement.rs"]
 mod host_placement;
 #[path = "trace_invert.rs"]
@@ -247,13 +251,37 @@ fn screen_captures<const N: usize>(
     unique: &mut BTreeSet<String>,
 ) -> Result<[usize; N]> {
     let mut passes = [0; N];
+    // Hold the plain framegroup control fixed for additional cross-boot
+    // comparisons only. Qualification always uses the paired arm in each boot.
+    let names = drivers.iter().map(|(name, _)| *name);
+    let five_control = names.clone().eq(["five", "trio"]) || names.clone().eq(["five", "half"]);
+    let trio_control = names.clone().eq(["trio", "fifo16"]);
+    let fifo_control = matches!(
+        drivers.as_slice(),
+        [("fifo25", _), ("fifohalf" | "fifo28" | "fifo3", _)]
+    );
+    let mid_control =
+        matches!(drivers.as_slice(), [("frame25", _), (variant, _)] if mid_variant(variant));
+    let frame_control = names.clone().eq(["framegroup", "deepgroup", "serial20"])
+        || names.clone().eq(["framegroup", "frame25"])
+        || names.clone().eq(["framegroup", "five"])
+        || names.eq(["framegroup", "fold"]);
     let compare_serial37 = drivers.iter().any(|(name, _)| *name == "serial37");
-    let inline_trial = drivers.iter().any(|(name, _)| *name == "inline");
-    let compare_plain = drivers
+    let writer_trial = drivers
         .iter()
-        .any(|(name, _)| matches!(*name, "unblock" | "ratio" | "serial10"));
+        .any(|(name, _)| matches!(*name, "inline" | "midcarry"));
+    let compare_plain = drivers.iter().any(|(name, _)| {
+        mid_variant(name)
+            || matches!(
+                *name,
+                "unblock" | "ratio" | "serial10" | "five" | "frame25" | "fold" | "fifo16"
+            )
+    });
     // Limit execution-order attribution to pinned images with this pairing loop.
     let alternating = drivers.iter().any(|(name, _)| {
+        if mid_variant(name) {
+            return true;
+        }
         matches!(
             *name,
             "asym"
@@ -264,8 +292,12 @@ fn screen_captures<const N: usize>(
                 | "joined"
                 | "prefix"
                 | "inline"
+                | "fold"
                 | "deepgroup"
                 | "serial20"
+                | "five"
+                | "frame25"
+                | "fifo16"
                 | "unblock"
                 | "ratio"
                 | "serial10"
@@ -286,7 +318,8 @@ fn screen_captures<const N: usize>(
         let mut cost_passes = 0;
         let mut repeat_keys = Vec::new();
         for n in 1..=3 {
-            let id = format!("{driver}-{n}");
+            let file = if driver == "frame25" { "mid" } else { driver };
+            let id = format!("{file}-{n}");
             let raw = read_receipt(&dir.join("paired"), &id, 0)?;
             let identity = trace_image::parse(&raw).context("pilot launch identity")?;
             if let Some((loader, image)) = expected {
@@ -312,7 +345,7 @@ fn screen_captures<const N: usize>(
                 let delays = serial37::paired_delays(&key[1].0, &key[1].1)?;
                 println!("PAIRED_DELAYS {id} {}", json!(delays));
             }
-            if inline_trial {
+            if writer_trial {
                 println!(
                     "WRITER_BOUND {id} {}",
                     cursor::writer_bound(serial, &key, &ipc.1)?
@@ -418,7 +451,13 @@ fn screen_captures<const N: usize>(
             }
             images.push(Some(identity));
             println!("PILOT {id} {row}");
-            if driver == "stock" {
+            if driver == "stock"
+                || (frame_control && driver == "framegroup")
+                || (five_control && driver == "five")
+                || (mid_control && driver == "frame25")
+                || (fifo_control && driver == "fifo25")
+                || (trio_control && driver == "trio")
+            {
                 controls.push((id, key));
             } else {
                 candidates.push((id, key));
@@ -465,7 +504,20 @@ fn screen_captures<const N: usize>(
     for (id, key) in candidates {
         for (control, baseline) in &controls {
             let comparison = stock_comparison(baseline, &key);
-            println!("STOCK_COMPARISON {id} {control} {comparison}");
+            let tag = if fifo_control {
+                "FIFO25_COMPARISON"
+            } else if mid_control {
+                "MID_COMPARISON"
+            } else if trio_control {
+                "TRIO_COMPARISON"
+            } else if five_control {
+                "FIVE_COMPARISON"
+            } else if frame_control {
+                "FRAME_COMPARISON"
+            } else {
+                "STOCK_COMPARISON"
+            };
+            println!("{tag} {id} {control} {comparison}");
         }
     }
     Ok(passes)
@@ -1246,6 +1298,21 @@ fn rx_serial(rx: &str) -> Result<&str> {
     Ok(serial)
 }
 
+fn check_rx_schedule(serial: &str, profile: &str) -> Result<()> {
+    if let Some(marker) = refill_pilot(profile) {
+        check_refill_pilot(serial, marker)?;
+    } else {
+        let normalized = if profile == "stock" {
+            serial.to_owned()
+        } else {
+            normalize_pilot(serial, profile)?
+        };
+        live_trace_schedule(&normalized)?;
+        verify_trace_refills(&normalized)?;
+    }
+    Ok(())
+}
+
 fn replay_rx(dir: &Path, profile: &str, loader: &str, image: &str) -> Result<()> {
     replay_rx_capture(dir, "rx", profile, loader, image)
 }
@@ -1262,17 +1329,7 @@ fn replay_rx_capture(
     ensure!(trace_image::parse(&rx)
         .context("missing RX image")?
         .matches_pilot(loader, image));
-    if let Some(marker) = refill_pilot(profile) {
-        check_refill_pilot(serial, marker)?;
-    } else {
-        let normalized = if profile == "stock" {
-            serial.to_owned()
-        } else {
-            normalize_pilot(serial, profile)?
-        };
-        live_trace_schedule(&normalized)?;
-        verify_trace_refills(&normalized)?;
-    }
+    check_rx_schedule(serial, profile)?;
     crate::cmd_test::check_child_authority(serial, false)?;
     crate::cmd_test::check_fixed_pressure(serial, false)?;
     crate::cmd_test::check_rx_checkpoints(serial, true)?;
@@ -2700,13 +2757,31 @@ fn check_refill_pilot(serial: &str, marker: &str) -> Result<()> {
     crate::cmd_test::verify_refill_record(serial, marker)
 }
 
+// Every frame25 variant uses the same arm order and plain-control analysis.
+fn mid_variant(name: &str) -> bool {
+    matches!(
+        name,
+        "fifohalf"
+            | "fifo3"
+            | "fifo28"
+            | "fifo32"
+            | "fifo25"
+            | "all25"
+            | "serial17"
+            | "serial32"
+            | "midfifo"
+            | "midcarry"
+            | "rq20"
+    )
+}
+
 fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
     if let Some(marker) = refill_pilot(profile) {
         crate::cmd_test::check_child_authority(serial, false)?;
         crate::cmd_test::check_fixed_pressure(serial, true)?;
         return check_refill_pilot(serial, marker);
     }
-    if !matches!(
+    let other_pilot = matches!(
         profile,
         "pilot"
             | "quick"
@@ -2722,11 +2797,18 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "deep"
             | "deepgroup"
             | "serial20"
+            | "five"
+            | "frame25"
+            | "trio"
+            | "half"
+            | "rqhalf"
+            | "fifo16"
             | "unblock"
             | "ratio"
             | "serial10"
             | "asym"
             | "serial37"
+            | "group37"
             | "longserial"
             | "offset"
             | "deepirq"
@@ -2740,7 +2822,8 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "cross"
             | "phase"
             | "req20"
-    ) {
+    );
+    if !mid_variant(profile) && !other_pilot {
         return checked_schedule(serial, "normal");
     }
     checked_schedule(&normalize_pilot(serial, profile)?, "normal")
@@ -2785,7 +2868,7 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
             TRACE_BOUND.replace("2000/50000", "1000/25000 4000/100000 2000/50000"),
             TRACE_REFILLS.to_owned(),
         ),
-        "serial37" => (
+        "serial37" | "group37" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000 1480/37000 2000/50000"),
             TRACE_REFILLS.to_owned(),
         ),
@@ -2809,6 +2892,54 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         "unblock" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000 800/20000 2000/50000"),
             TRACE_REFILLS.replace("flags 0/0/0", "flags 0/1/0"),
+        ),
+        "trio" | "fifo16" => (
+            TRACE_BOUND.replace("2000/50000", "200/5000 200/5000 200/5000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "rqhalf" => (
+            TRACE_BOUND.replace("2000/50000", "100/2500 200/5000 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "half" => (
+            TRACE_BOUND.replace("2000/50000", "200/5000 100/2500 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "rq20" => (
+            TRACE_BOUND.replace("2000/50000", "800/20000 1000/25000 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "serial32" | "fifo32" => (
+            TRACE_BOUND.replace("2000/50000", "1000/25000 1280/32000 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "serial17" => (
+            TRACE_BOUND.replace("2000/50000", "1000/25000 680/17000 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "fifo3" => (
+            TRACE_BOUND.replace("2000/50000", "1000/25000 1000/25000 1000/25000"),
+            TRACE_REFILLS.replace("56/56/56", "56/3/56"),
+        ),
+        "fifo28" => (
+            TRACE_BOUND.replace("2000/50000", "1000/25000 1120/28000 1000/25000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "fifohalf" => (
+            TRACE_BOUND.replace("2000/50000", "1000/25000 500/12500 1000/25000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "all25" | "fifo25" => (
+            TRACE_BOUND.replace("2000/50000", "1000/25000 1000/25000 1000/25000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "frame25" | "midfifo" | "midcarry" => (
+            TRACE_BOUND.replace("2000/50000", "1000/25000 1000/25000 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "five" => (
+            TRACE_BOUND.replace("2000/50000", "200/5000 200/5000 2000/50000"),
+            TRACE_REFILLS.to_owned(),
         ),
         "serial20" => (
             TRACE_BOUND.replace("2000/50000", "4000/100000 800/20000 2000/50000"),
@@ -3166,7 +3297,6 @@ fn status_service_screen<const N: usize>(
     rx: &str,
     faults: &[(&str, &str, &str)],
 ) -> Result<()> {
-    use crate::cmd_test::qualification::trace_series::qualification_failure_serial;
     let root = PathBuf::from(std::env::var("SCHED_WORK")?);
     let paired = root.join("paired");
     let stock = drivers
@@ -3192,37 +3322,7 @@ fn status_service_screen<const N: usize>(
         &mut BTreeSet::new(),
     )?;
     replay_rx(&root, "stock", loader, rx)?;
-    for &(name, image, expected) in faults {
-        let raw = read_receipt(&paired, name, 2)?;
-        ensure!(
-            trace_image::parse(&raw)
-                .context("missing fault identity")?
-                .matches_pilot(loader, image),
-            "wrong image for {name}"
-        );
-        qualification_failure_serial(&raw, expected)
-            .with_context(|| format!("missing exact {name} failure"))?;
-        for marker in [
-            "PLACEMENT reverse paused main 1 10 0 0 12",
-            "[xtask:test] diagnostic icount shift=4",
-            "[xtask:test] timer slack 1",
-            "[xtask:test] paired TCG",
-            "[rt] lab priorities",
-        ] {
-            ensure!(qualification_failure_serial(&format!("{marker}\n{raw}"), expected).is_none());
-        }
-        ensure!(qualification_failure_serial(
-            &raw.replacen(expected, "[child-spawn-parent] FAIL other", 1),
-            expected
-        )
-        .is_none());
-        for &(_, _, other) in faults {
-            if other != expected {
-                ensure!(qualification_failure_serial(&raw, other).is_none());
-            }
-        }
-        ensure!(measurements(&raw, Profile::Paired).is_err());
-    }
+    check_status_faults(&paired, loader, faults)?;
     let raw = read_receipt(&paired, "restored", 0)?;
     ensure!(trace_image::parse(&raw)
         .context("missing restored identity")?
@@ -3608,11 +3708,11 @@ fn deep_phases() -> Result<()> {
 
 const REQUESTER: &str = "44bdda264864140ddca5be7ab6d2de91a40219c642231991222bb5252b44932a";
 const STOCK_DRAIN: &str = "07110da8e1942b63149208f7cce2e36c08ee35bdee6240f175e42617efbb15d8";
+const GROUP_DRAIN: &str = "5ca77fc6b3c852c9d13eba48a03181708a084136f0a37e9c1431a68ec98c4b1d";
 
 // Stock and grouped runs share a requester. Verify each exact link
 // receipt even when the joined collector fails the raw identity check.
 fn check_group_links(root: &Path, profile: &str) -> Result<bool> {
-    const GROUP_DRAIN: &str = "5ca77fc6b3c852c9d13eba48a03181708a084136f0a37e9c1431a68ec98c4b1d";
     const JOINED_DRAIN: &str = "b50523d8a69461732353845639461418715a44211007fda4ba5c4097c0cd3049";
     let mut names = vec![
         "stock-1", "stock-2", "stock-3", "group-1", "group-2", "group-3", "restored", "rx",
@@ -4443,5 +4543,40 @@ fn four_call_groups_reject_rotated_denials() -> Result<()> {
         }
     }
     ensure!(challenged == [16; 4]);
+    Ok(())
+}
+fn check_status_faults(paired: &Path, loader: &str, faults: &[(&str, &str, &str)]) -> Result<()> {
+    use crate::cmd_test::qualification::trace_series::qualification_failure_serial;
+    for &(name, image, expected) in faults {
+        let raw = read_receipt(paired, name, 2)?;
+        ensure!(
+            trace_image::parse(&raw)
+                .context("missing fault identity")?
+                .matches_pilot(loader, image),
+            "wrong image for {name}"
+        );
+        qualification_failure_serial(&raw, expected)
+            .with_context(|| format!("missing exact {name} failure"))?;
+        for marker in [
+            "PLACEMENT reverse paused main 1 10 0 0 12",
+            "[xtask:test] diagnostic icount shift=4",
+            "[xtask:test] timer slack 1",
+            "[xtask:test] paired TCG",
+            "[rt] lab priorities",
+        ] {
+            ensure!(qualification_failure_serial(&format!("{marker}\n{raw}"), expected).is_none());
+        }
+        ensure!(qualification_failure_serial(
+            &raw.replacen(expected, "[child-spawn-parent] FAIL other", 1),
+            expected
+        )
+        .is_none());
+        for &(_, _, other) in faults {
+            if other != expected {
+                ensure!(qualification_failure_serial(&raw, other).is_none());
+            }
+        }
+        ensure!(measurements(&raw, Profile::Paired).is_err());
+    }
     Ok(())
 }

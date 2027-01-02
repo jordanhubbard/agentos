@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #define _POSIX_C_SOURCE 200809L
+#ifdef AOS_USB_PROGRESS
+#define _DEFAULT_SOURCE
+#define AOS_USB_CONSOLE
+#include "capture.h"
+#include "usb_adapter.h"
+#include <poll.h>
+#endif
 // A single request on the private ARM diagnostic port. Never retry an
 // uncertain command or guess a sequence after a lost response.
 #include <arm_port.h>
@@ -63,6 +70,10 @@ static int valid_reply(const arm_request_t *req, const arm_reply_t *r)
 
 static arm_reply_t exchange(int fd, arm_request_t req)
 {
+#ifdef AOS_USB_PROGRESS
+    struct pollfd line = { .fd = fd, .events = POLLIN };
+    if (poll(&line, 1, 0) != 0) errx(1, "unexpected USB traffic, fence target");
+#endif
     req.check = checksum(&req, sizeof req);
     if (write(fd, &req, sizeof req) != sizeof req) errx(1, "control write uncertain");
     arm_reply_t reply;
@@ -122,8 +133,50 @@ static const char *progress_error(const arm_reply_t *r)
     }
     if (memcmp(r[4].counters, r[5].counters, sizeof r[4].counters)) return "unstable";
     if (count(&r[3], 0) <= count(&r[2], 0)) return "flat";
+    // Single-vCPU admission.c has three setup denials and at most
+    // one outstanding denial before the next worker publication.
+    for (unsigned i = 1; i < 6; ++i) {
+        uint64_t work = count(&r[i], 0), denied = count(&r[i], 2);
+        if (denied < work || denied - work > 4 || (work && denied - work < 3))
+            return "service";
+    }
     if (count(&r[3], 0) < FLOOD_MIN) return "short";
     return NULL;
+}
+
+// Boot-local refusal evidence only. Never put this in the claim slot.
+// A missing, partial or invalid record leaves the guard authoritative.
+typedef struct {
+    progress_claim_t job;
+    uint8_t duration[sizeof(uint64_t)];
+} short_record_t;
+_Static_assert(sizeof(short_record_t) == sizeof(progress_claim_t) + 8, "short layout");
+
+static void save_short(const char *path, const progress_claim_t *saved, uint64_t ns)
+{
+    short_record_t record = {.job = *saved};
+    memcpy(record.duration, &ns, sizeof ns);
+    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_NONBLOCK, 0600);
+    if (fd < 0) return;
+    ssize_t n = write(fd, &record, sizeof record);
+    if (close(fd) || n != sizeof record) warnx("short diagnostic incomplete");
+}
+
+static int read_short(const char *path, const char *id, progress_claim_t *job, uint64_t *ns)
+{
+    short_record_t record;
+    struct stat st;
+    int fd = open(path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW);
+    if (fd < 0) return 0;
+    int valid = !fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size == sizeof record &&
+                read(fd, &record, sizeof record) == sizeof record;
+    if (close(fd) || !valid || memcmp(record.job.id, id, REQUEST_LEN)) return 0;
+    const char *reason = progress_error(record.job.replies);
+    if (!reason || strcmp(reason, "short")) return 0;
+    memcpy(ns, record.duration, sizeof *ns);
+    if (*ns < 500000000 || *ns >= UINT64_C(10000000000)) return 0;
+    *job = record.job;
+    return 1;
 }
 
 static void report_progress(const char *id, const arm_reply_t *r)
@@ -175,7 +228,7 @@ static int progress_interval(uint64_t *ns)
 }
 
 // Never wait on the SSH reader while the worker is running.
-static void progress(int fd, int claim, const char *id)
+static void progress(int fd, int claim, const char *id, const char *short_path)
 {
     progress_claim_t saved;
     uint64_t interval_ns = 0;
@@ -191,6 +244,7 @@ static void progress(int fd, int claim, const char *id)
     }
     if (clock_error) errx(1, "progress clock failed, fence target (%d)", clock_error);
     const char *reason = progress_error(saved.replies);
+    if (reason && !strcmp(reason, "short")) save_short(short_path, &saved, interval_ns);
     if (reason) errx(1, "invalid progress evidence, fence target (%s before=%" PRIu64
                      " after=%" PRIu64 ") interval_ns=%" PRIu64, reason, count(&saved.replies[2], 0),
                      count(&saved.replies[3], 0), interval_ns);
@@ -202,7 +256,40 @@ static void progress(int fd, int claim, const char *id)
     report_progress(id, saved.replies);
 }
 
-static int run_node(int argc, char **argv, const char *guard, const char *port, const char *claim_path)
+#ifdef AOS_USB_PROGRESS
+// One trusted, isolated cable. Handshake markers are not authentication.
+// Keep the same tty and collector lock until the entire job exits.
+static int usb_handoff(const char *serial)
+{
+    int lock = open("/run/console.lock", O_RDWR | O_CREAT | O_NOFOLLOW, 0600);
+    if (lock < 0 || flock(lock, LOCK_EX | LOCK_NB)) errx(1, "console busy");
+    int fd = open_adapter("0", serial, O_RDWR);
+    if (fcntl(fd, F_SETFL, 0)) err(1, "blocking UART");
+    static const char matched[] = "\r\nAOS payload matched\r\n";
+    static const char ready[] = "\r\nAOS-PORT-1\r\n";
+    static const char refused[] = "AOS hash refused";
+    char boot[16384];
+    int seen = 0;
+    alarm(30);
+    fprintf(stderr, "WAITING FOR PRIMARY\n");
+    for (size_t n = 1; n <= sizeof boot; n++) {
+        if (read(fd, boot + n - 1, 1) != 1) errx(1, "USB boot interrupted");
+#define ENDS(s) (n >= sizeof(s)-1 && !memcmp(boot+n-(sizeof(s)-1), s, sizeof(s)-1))
+        if (ENDS(refused)) errx(1, "payload refused");
+        if (ENDS(matched) && ++seen != 1) errx(1, "duplicate hash marker");
+        if (ENDS(ready)) {
+            if (!seen) errx(1, "missing hash marker");
+            alarm(10);
+            return fd;
+        }
+#undef ENDS
+    }
+    errx(1, "USB boot limit");
+}
+#endif
+
+static int run_node(int argc, char **argv, const char *guard, const char *port,
+                    const char *claim_path, const char *short_path)
 {
     arm_request_t req = {.version = PORT_VERSION};
     int job = argc == 3 && !strcmp(argv[1], "progress");
@@ -226,20 +313,36 @@ static int run_node(int argc, char **argv, const char *guard, const char *port, 
     if (lock < 0 || flock(lock, (inspect ? LOCK_SH : LOCK_EX) | LOCK_NB)) err(1, "operator busy");
     struct stat st;
     if (fstat(lock, &st) || !S_ISREG(st.st_mode)) errx(1, "invalid control lock");
+    if (inspect && st.st_size == 1) {
+        progress_claim_t failed;
+        uint64_t ns;
+        if (read_short(short_path, argv[2], &failed, &ns))
+            errx(1, "previous exchange uncertain, fence target before recovery "
+                 "(short before=%" PRIu64 " after=%" PRIu64 ") interval_ns=%" PRIu64,
+                 count(&failed.replies[2], 0), count(&failed.replies[3], 0), ns);
+    }
     if (st.st_size) errx(1, "previous exchange uncertain, fence target before recovery");
     if (inspect) return inspect_progress(claim_path, argv[2]);
+#ifdef AOS_USB_PROGRESS
+    if (!job) errx(2, "only USB progress allowed");
+    if (!access(claim_path, F_OK) || errno != ENOENT)
+        errx(1, "progress admission unavailable");
+    int fd = usb_handoff(port);
+#endif
     int claim = -1;
     if (job) {
         claim = open(claim_path, O_CREAT | O_EXCL | O_WRONLY, 0600);
         if (claim < 0) err(1, "progress admission unavailable");
     }
+#ifndef AOS_USB_PROGRESS
     int fd = open(port, O_RDWR);
     if (fd < 0) err(1, "control");
+#endif
     // While holding flock, arm before any byte can reach the target.
     // Alarm, kill, short I/O and failed validation leave the marker set.
     if (ftruncate(lock, 1)) err(1, "arm control lock");
     if (job) {
-        progress(fd, claim, argv[2]);
+        progress(fd, claim, argv[2], short_path);
         if (fflush(stdout) || ferror(stdout)) err(1, "progress output uncertain");
         if (ftruncate(lock, 0)) err(1, "clear control lock");
         return 0;
@@ -258,5 +361,16 @@ static int run_node(int argc, char **argv, const char *guard, const char *port, 
 
 int main(int argc, char **argv)
 {
-    return run_node(argc, argv, "/run/node.lock", "/dev/aos-control", "/run/progress.claim");
+#ifdef AOS_USB_PROGRESS
+    if (argc == 3 && !strcmp(argv[1], "--inspect"))
+        argv[1] = "inspect";
+    else if (argc == 4 && !strcmp(argv[1], "--start") && usb_serial_valid(argv[3]))
+        argv[1] = "progress";
+    else errx(2, "aos-usb-progress --start REQUEST SERIAL | --inspect REQUEST");
+    return run_node(3, argv, "/run/usb-job.lock", argc == 4 ? argv[3] : NULL,
+                    "/run/usb-job.claim", "/run/usb-job.short");
+#else
+    return run_node(argc, argv, "/run/node.lock", "/dev/aos-control", "/run/progress.claim",
+                    "/run/progress.short");
+#endif
 }

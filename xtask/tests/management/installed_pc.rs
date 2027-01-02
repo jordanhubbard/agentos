@@ -3,7 +3,7 @@
 use super::*;
 use anyhow::Context;
 
-const DISK: &str = "37d7313c184fbb7ac673c4223cc3b1c00ab8ac74bf63f19f3e854b1144ba0a27";
+pub(super) const DISK: &str = "37d7313c184fbb7ac673c4223cc3b1c00ab8ac74bf63f19f3e854b1144ba0a27";
 
 #[test]
 #[ignore = "needs pinned PC admission disk, Arm installation tools and KVM"]
@@ -30,11 +30,15 @@ fn timeout() -> Result<()> {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Scenario {
+pub(super) enum Scenario {
     Single,
     Both,
     Discard,
+    HostBoth,
+    HostHeld,
+    HostDiscard,
     Journal,
+    InspectFirstBoot,
     Timeout,
 }
 
@@ -45,6 +49,13 @@ fn single_tcg() -> Result<()> {
 }
 
 impl Scenario {
+    fn pc(self) -> (&'static str, &'static str) {
+        match self {
+            Self::HostBoth | Self::HostDiscard | Self::HostHeld => ("kvm", "host"),
+            _ => (self.tcg().accel(), "EPYC-Milan-v2"),
+        }
+    }
+
     fn tcg(self) -> Tcg {
         if self == Self::Single {
             Tcg::Single
@@ -55,7 +66,7 @@ impl Scenario {
 }
 
 fn qualify(out: &Path, scenario: Scenario) -> Result<()> {
-    let journal = scenario == Scenario::Journal;
+    let journal = matches!(scenario, Scenario::Journal | Scenario::InspectFirstBoot);
     if journal {
         use std::os::unix::fs::DirBuilderExt;
         fs::DirBuilder::new()
@@ -93,7 +104,12 @@ fn qualify(out: &Path, scenario: Scenario) -> Result<()> {
         "arm-installer",
         Media::Standard,
         scenario.tcg(),
-        |client, target| Ok(Some(run_pc(repo, out, dir, client, target, scenario)?)),
+        reboot::LateStatus::Resume,
+        |client, target| {
+            Ok(Some(run_pc(
+                repo, out, dir, client, target, scenario, None, None,
+            )?))
+        },
     )?;
     installed_arm::verify(&held, &disk, DISK)?;
     installed_arm::verify(&arm, &dir.join("port.raw"), pin)?;
@@ -113,16 +129,22 @@ fn qualify(out: &Path, scenario: Scenario) -> Result<()> {
     Ok(())
 }
 
-fn run_pc(
+pub(super) fn run_pc(
     repo: &Path,
     out: &Path,
     dir: &Path,
     arm: &Client,
     arm_target: &mut Vm,
     scenario: Scenario,
+    usb_operator: Option<&Path>,
+    prior: Option<&restart::Prior<'_>>,
 ) -> Result<[u64; 4]> {
-    let discard = scenario != Scenario::Both;
-    let journal = scenario == Scenario::Journal;
+    let discard = !matches!(
+        scenario,
+        Scenario::Both | Scenario::HostBoth | Scenario::HostHeld
+    );
+    let (accel, model) = scenario.pc();
+    let journal = matches!(scenario, Scenario::Journal | Scenario::InspectFirstBoot);
     let image = dir.join("pc-runtime");
     ok(Command::new("make")
         .current_dir(repo)
@@ -133,6 +155,7 @@ fn run_pc(
         .output()?)?;
     let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
     let pc = Client {
+        address: "127.0.0.1",
         key: dir.join("runtime.key"),
         pin: image.join("pin"),
         port,
@@ -161,15 +184,24 @@ fn run_pc(
         );
         sleep(Duration::from_millis(150));
     };
+    if let Some(key) = usb_operator {
+        pc.deny(key, "Permission denied")?;
+        arm.deny(key, "Permission denied")?;
+        println!("USB installer identity refused by both runtime managers");
+    }
     let other = management_boot(arm)?;
     ensure!(other != boot);
     installed_pair::reject_peer(&pc, arm)?;
     installed_pair::reject_peer(arm, &pc)?;
     let status = capture_status(&pc)?;
     ensure!(console_snapshot(&pc, &status)?.is_empty());
-    let member = |c: &Client, id: &str| json!({"boot":id,"port":c.port,"identity":c.key,"known_hosts":c.pin});
+    let mut addressed = addressed::Pair::start(&pc, arm, out)?;
+    let member = |c: &Client, id: &str| addressed::member(addressed.as_ref(), c, id);
     let ar = member(arm, &other);
     let pool = json!([ar, member(&pc, &boot)]);
+    if let Some(previous) = prior {
+        previous.challenge(&pool, &pc, arm)?;
+    }
     let launch = |members: &serde_json::Value| -> Result<Output> {
         Ok(Command::new(env!("CARGO_BIN_EXE_agentos-place"))
             .env_remove("MGMT_JOURNAL")
@@ -190,6 +222,23 @@ fn run_pc(
         Ok(())
     };
     deny(&json!([ar]), "no eligible PC runtime")?;
+    if addressed.is_some() {
+        let mut absent = pool.clone();
+        absent[0]["address"] = json!("10.77.0.13");
+        absent.as_array_mut().unwrap().swap(0, 1);
+        deny(&absent, "management SSH failed")?;
+        if let Some(previous) = prior {
+            let restart::Previous::InProcess { keys } = previous.source else {
+                anyhow::bail!("saved pair requires loopback")
+            };
+            for (index, stage) in [(0, "arm-runtime"), (1, "pc-runtime")] {
+                let mut stale = pool.clone();
+                stale[index]["known_hosts"] = json!(keys.join(stage).join("address.pin"));
+                deny(&stale, "HOST IDENTIFICATION HAS CHANGED")?;
+                println!("refused prior {stage} host pin on reused address");
+            }
+        }
+    }
     let inspect = |members: &serde_json::Value, manager: &str, request: &str| -> Result<Output> {
         Ok(Command::new(env!("CARGO_BIN_EXE_agentos-place"))
             .env_remove("MGMT_JOURNAL")
@@ -217,42 +266,70 @@ fn run_pc(
         inspect(&json!([member(&pc, stale)]), stale, request)?,
         "stale manager boot",
     )?;
+    // A failed submission can fence both VMs before the normal window.
+    // Keep PC target power off until inspection ends. Its admission clock
+    // starts at boot. Watch the PC manager and the already running Arm target.
+    let (saved_root, runtime) = if let Some(restart::Prior {
+        root,
+        source: restart::Previous::Saved { runtime, .. },
+    }) = prior
+    {
+        (Some(*root), *runtime)
+    } else {
+        (None, None)
+    };
+    let phase = if saved_root.is_some() {
+        saved::debug_phase()?
+    } else {
+        saved::Phase::AfterJobs
+    };
+    let before = if scenario == Scenario::InspectFirstBoot {
+        Some(out)
+    } else {
+        saved_root.filter(|_| phase == saved::Phase::Before)
+    };
+    if let Some(root) = before {
+        saved::window(root, out, arm, &pc, &mut manager, arm_target, None)?;
+        ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
+    }
     let mut target = vm(
-        Command::new("qemu-system-x86_64").current_dir(dir).args([
-            "-machine",
-            "q35",
-            "-accel",
-            scenario.tcg().accel(),
-            "-cpu",
-            "EPYC-Milan-v2",
-            "-m",
-            "1024",
-            "-display",
-            "none",
-            "-nic",
-            "none",
-            "-monitor",
-            "none",
-            "-no-reboot",
-            "-serial",
-            "unix:pc-runtime/channel",
-            "-drive",
-            "if=pflash,format=raw,readonly=on,file=OVMF_CODE_4M.fd",
-            "-drive",
-            "if=pflash,format=raw,snapshot=on,file=OVMF_VARS_4M.fd",
-            "-drive",
-            "if=ide,format=raw,snapshot=on,file=installed.raw",
-        ]),
+        Command::new("qemu-system-x86_64")
+            .current_dir(dir)
+            .args([
+                "-machine",
+                "q35",
+                "-accel",
+                accel,
+                "-cpu",
+                model,
+                "-m",
+                "1024",
+                "-display",
+                "none",
+                "-nic",
+                "none",
+                "-monitor",
+                "none",
+                "-no-reboot",
+                "-serial",
+                "unix:pc-runtime/channel",
+                "-drive",
+                "if=pflash,format=raw,readonly=on,file=OVMF_CODE_4M.fd",
+                "-drive",
+                "if=pflash,format=raw,snapshot=on,file=OVMF_VARS_4M.fd",
+                "-drive",
+                "if=ide,format=raw,snapshot=on,file=installed.raw",
+            ])
+            .args((scenario == Scenario::HostHeld).then_some("-S")),
         &out.join("pc.qemu"),
     )?;
     let start = Instant::now();
     // Inspect a named claim without touching the submit FIFO. Each
     // observation covers separate SSH sessions, not an atomic snapshot.
-    let observe = |index: usize, timeout_us: u128| -> Result<(Output, Vec<u8>)> {
+    let observe = |index: usize, timeout_us: u128, request: &str| -> Result<(Output, Vec<u8>)> {
         let begin = start.elapsed().as_micros();
-        let state = pc.command(concat!(
-            "if test -s /run/pc.claim; then echo nonempty; ",
-            "elif test -f /run/pc.claim; then echo empty; else echo absent; fi"
+        let state = pc.command(&format!(
+            r#"test "$(cat /proc/sys/kernel/random/boot_id)" = '{boot}' && test "$(cat /etc/stage)" = pc-runtime && if test -s /run/pc.claim; then echo nonempty; elif test -f /run/pc.claim; then echo empty; else echo absent; fi"#
         ))?;
         let bytes = console_snapshot(&pc, &status)?;
         fs::write(out.join(format!("timeout-{index}.serial")), &bytes)?;
@@ -271,7 +348,7 @@ fn run_pc(
         Ok((probe, bytes))
     };
     let reply = if journal {
-        history::submit(out, &pool, "pc99-survivor", &boot, request)?;
+        history::submit(out, &pool, "pc99-survivor", &boot, request, |run| run())?;
         inspect(&pool, &boot, request)?
     } else if scenario == Scenario::Timeout {
         // Hold the actual successful reply in the remote shell until the
@@ -297,9 +374,9 @@ fn run_pc(
                 && lost.stderr == b"held\n",
             "expected timeout after withholding a completed reply: {lost:?}"
         );
-        let (first, bytes) = observe(0, timeout_us)?;
+        let (first, bytes) = observe(0, timeout_us, request)?;
         sleep(Duration::from_secs(5));
-        let (second, later) = observe(1, timeout_us)?;
+        let (second, later) = observe(1, timeout_us, request)?;
         ensure!(
             first.status.success()
                 && second.status.success()
@@ -316,12 +393,6 @@ fn run_pc(
         );
         let lost = pc.ssh(&pc.key, &command)?;
         let lost_us = start.elapsed().as_micros();
-        let cmdline = |pid| -> Result<Vec<String>> {
-            Ok(fs::read_to_string(format!("/proc/{pid}/cmdline"))?
-                .split_terminator('\0')
-                .map(str::to_owned)
-                .collect())
-        };
         let status = fs::read_to_string("/proc/self/status")?;
         let allowed = status
             .lines()
@@ -331,16 +402,16 @@ fn run_pc(
         fs::write(
             out.join("targets.json"),
             serde_json::to_vec_pretty(&json!({
-                "accel":scenario.tcg().accel(),"affinity":allowed,"pc":cmdline(target.0.id())?,
+                "accel":accel,"affinity":allowed,"pc":cmdline(target.0.id())?,
                 "arm":cmdline(arm_target.0.id())?, "pc_pid":target.0.id(),"arm_pid":arm_target.0.id(),
                 "submit_us":lost_us,"status":lost.status.code(),"stdout_bytes":lost.stdout.len()
             }))?,
         )?;
         if lost.status.code() == Some(124) {
             let timeout_us = lost_us;
-            observe(0, timeout_us)?;
+            observe(0, timeout_us, request)?;
             sleep(Duration::from_secs(5));
-            observe(1, timeout_us)?;
+            observe(1, timeout_us, request)?;
         }
         ensure!(
             lost.status.success() && lost.stdout.is_empty(),
@@ -348,12 +419,47 @@ fn run_pc(
         );
         inspect(&pool, &boot, request)?
     } else {
-        launch(&pool)?
+        if let Some(previous) = prior {
+            restart::place(previous.root, &pool, "pc99-survivor").output()?
+        } else {
+            launch(&pool)?
+        }
     };
     let elapsed = start.elapsed().as_micros();
-    let snapshot = console_snapshot(&pc, &status)?;
-    fs::write(out.join("pc.serial"), &snapshot)?;
+    let snapshot = console_snapshot(&pc, &status).and_then(|bytes| {
+        fs::write(out.join("pc.serial"), &bytes)?;
+        Ok(bytes)
+    });
+    if accel == "kvm" {
+        let launch = host_launch(out, &mut target, arm_target, elapsed);
+        if !discard && !reply.status.success() {
+            // An unavailable diagnostic must not mask the submission ID or
+            // the original refusal. A successful placement still needs both.
+            if let Err(error) = &snapshot {
+                eprintln!("PC serial unavailable: {error}");
+            }
+            if let Err(error) = &launch {
+                eprintln!("PC launch record unavailable: {error}");
+            }
+            // The CLI generates a fresh ID, distinct from our negative probes.
+            // Never submit again or turn a later observation into a pass.
+            if let Some(id) = failed_submission(&boot, &reply.stderr) {
+                for i in 0..2 {
+                    if i > 0 {
+                        sleep(Duration::from_secs(1));
+                    }
+                    if let Err(error) = observe(i, elapsed, id) {
+                        eprintln!("PC observation {i} unavailable: {error}");
+                        break;
+                    }
+                }
+            }
+        } else {
+            launch?;
+        }
+    }
     let result: serde_json::Value = serde_json::from_str(&ok(reply)?)?;
+    let snapshot = snapshot?;
     ensure!(
         result["job"]
             == (if discard {
@@ -364,20 +470,7 @@ fn run_pc(
             && result["manager"] == boot
             && result["members"] == 2
     );
-    let tick = result["receipt"]["challenge"]
-        .as_u64()
-        .context("missing PC challenge")?;
-    let text = String::from_utf8_lossy(&snapshot).replace('\r', "");
-    let prompt = format!("[rt] PC99 admission challenge=0x{tick:016x}\n");
-    let (prefix, tail) = text.split_once(&prompt).context("PC challenge mismatch")?;
-    ensure!(
-        prefix.matches("[rt] pd started ok").count() == 5
-            && tail.matches("[rt] pd started ok").count() == 2
-            && tail.starts_with("[rt] PC99 admission granted\n")
-            && tail.contains("PC99 survivor calls=32 page intact suspended slots removed unmapped")
-            && tail.contains("[rt] parking on fault_ep")
-            && !text.contains("admission refused")
-    );
+    check_admission_console(&snapshot, &result)?;
     deny(&pool, "PC admission unavailable")?;
     let id = result["receipt"]["request"]
         .as_str()
@@ -405,7 +498,13 @@ fn run_pc(
         deny(&pool, "PC admission unavailable")?;
     }
     ensure!(arm_target.0.try_wait()?.is_none() && target.0.try_wait()?.is_none());
-    let counters = installed_pair::placement(
+    // Keep operator traffic outside both timed submissions. A short Arm
+    // receipt below still fences the pair without waiting for inspection.
+    if let Some(root) = saved_root.filter(|_| phase == saved::Phase::AfterPc) {
+        saved::window(root, out, arm, &pc, &mut target, arm_target, None)?;
+        ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
+    }
+    let placement = installed_pair::placement(
         out,
         &pc,
         arm,
@@ -414,12 +513,56 @@ fn run_pc(
         arm_target.0.id(),
         discard,
         journal,
-    )?;
+        prior.map(|p| p.root),
+        addressed.as_ref(),
+    );
+    let counters = match placement {
+        Err(err)
+            if (journal && out.join("arm-refusal.json").try_exists()?)
+                || (matches!(
+                    prior,
+                    Some(restart::Prior {
+                        source: restart::Previous::Saved { .. },
+                        ..
+                    })
+                ) && saved::progress::present(out)?) =>
+        {
+            ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
+            saved::progress::capture(dir, out, &boot, &other, arm_target.0.id(), target.0.id())?;
+            pc.command("rm /root/.ssh/authorized_keys")?;
+            pc.deny(&pc.key, "Permission denied")?;
+            history::kill_manager(&mut target, out, "pc-target")?;
+            history::kill_manager(&mut manager, out, "pc-runtime")?;
+            return Err(err.context(if journal {
+                saved::progress::Short::Initial
+            } else {
+                saved::progress::Short::Saved
+            }));
+        }
+        other => other?,
+    };
     ensure!(target.0.try_wait()?.is_none() && arm_target.0.try_wait()?.is_none());
     ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
+    if let Some(root) = saved_root.filter(|_| phase == saved::Phase::AfterJobs) {
+        saved::window(root, out, arm, &pc, &mut target, arm_target, runtime)?;
+        ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
+    }
+    if let Some(pair) = addressed.as_mut() {
+        pair.capture(&pc, arm, &boot, &other, out)?;
+    }
     pc.command("rm /root/.ssh/authorized_keys")?;
     pc.deny(&pc.key, "Permission denied")?;
-    if journal {
+    let saved_pair = matches!(
+        prior,
+        Some(restart::Prior {
+            source: restart::Previous::Saved { .. },
+            ..
+        })
+    );
+    if saved_pair {
+        history::kill_manager(&mut target, out, "pc-target")?;
+    }
+    if journal || saved_pair {
         history::kill_manager(&mut manager, out, "pc-runtime")?;
     }
     fs::write(
@@ -459,7 +602,6 @@ fn single_screen() -> Result<()> {
 
 fn replay_pairs(screen: bool) -> Result<()> {
     use serde_json::Value;
-    use std::io::Read;
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/dec31");
     history::replay_unconfirmed(&root.join("manager-history/full"))?;
     let missed = root.join("pc-timeout/repeat");
@@ -649,11 +791,7 @@ fn replay_pairs(screen: bool) -> Result<()> {
         let restart = records("arm-runtime-restart/events.jsonl")?;
         let rows = records("node.jsonl")?;
         ensure!(rows.len() >= 6);
-        let raw = fs::read(dir.join("pc.serial.gz"))?;
-        let mut serial = Vec::new();
-        let mut stream = flate2::bufread::GzDecoder::new(&raw[..]);
-        (&mut stream).take(65537).read_to_end(&mut serial)?;
-        ensure!(stream.get_ref().is_empty() && serial.len() <= 65536);
+        let serial = read_gzip_64k(&dir, "pc.serial.gz")?;
         let text = String::from_utf8_lossy(&serial).replace('\r', "");
         for manager in [&pc["placement"]["manager"], &arm["manager"]] {
             let id = manager.as_str().context("manager id")?;
@@ -742,11 +880,7 @@ fn replay_pairs(screen: bool) -> Result<()> {
             ensure!(
                 a["members"] == 2
                     && a["job"] == arm_job
-                    && start < end
-                    && end >= 4096
-                    && stopped[0] >= end
-                    && stopped[1] == 0
-                    && stopped[3] == 0
+                    && xtask::arm_progress::completed(start, end, stopped)
                     && r["retired"] == 1
                     && r["seq"] == 6
                     && r["epoch"] == 2
@@ -985,7 +1119,6 @@ fn replay_recovery(dir: &Path) -> Result<Recovery> {
 
 // The console is sampled before inspection on another SSH session.
 fn read_snapshot(dir: &Path, n: usize, growing: bool) -> Result<(Recovery, u64)> {
-    use std::io::Read;
     let data = fs::read(dir.join(format!("timeout-{n}.json")))?;
     let probe: serde_json::Value = serde_json::from_slice(&data)?;
     let placement: serde_json::Value =
@@ -1012,11 +1145,7 @@ fn read_snapshot(dir: &Path, n: usize, growing: bool) -> Result<(Recovery, u64)>
     let tick = placement["receipt"]["challenge"]
         .as_u64()
         .context("challenge")?;
-    let raw = fs::read(dir.join(format!("timeout-{n}.serial.gz")))?;
-    let mut reader = flate2::bufread::GzDecoder::new(raw.as_slice());
-    let mut serial = Vec::new();
-    (&mut reader).take(65537).read_to_end(&mut serial)?;
-    ensure!(reader.get_ref().is_empty() && serial.len() <= 65536);
+    let serial = read_gzip_64k(dir, &format!("timeout-{n}.serial.gz"))?;
     let text = String::from_utf8_lossy(&serial).replace('\r', "");
     let marker =
         format!("[rt] PC99 admission challenge=0x{tick:016x}\n[rt] PC99 admission granted\n");
@@ -1066,7 +1195,6 @@ fn replay_snapshots(dir: &Path, growing: bool) -> Result<Recovery> {
 // This retained failure has one refused inspection followed by a
 // positive one. Do not use the terminal receipt for the earlier read.
 fn replay_pending(dir: &Path) -> Result<Recovery> {
-    use std::io::Read;
     let (last, start) = read_snapshot(dir, 1, false)?;
     let probe: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("timeout-0.json"))?)?;
     let begin = probe["start_us"].as_u64().context("first start")?;
@@ -1085,18 +1213,185 @@ fn replay_pending(dir: &Path) -> Result<Recovery> {
                 .as_str()
                 .is_some_and(|s| s.starts_with("aos-pc: invalid PC completion\n"))
     );
-    let raw = fs::read(dir.join("timeout-0.serial.gz"))?;
-    let mut reader = flate2::bufread::GzDecoder::new(raw.as_slice());
-    let mut prefix = Vec::new();
-    (&mut reader).take(65537).read_to_end(&mut prefix)?;
+    let prefix = read_gzip_64k(dir, "timeout-0.serial.gz")?;
     let text = String::from_utf8_lossy(&prefix);
     ensure!(
-        reader.get_ref().is_empty()
-            && prefix.len() < last.serial.len()
+        prefix.len() < last.serial.len()
             && last.serial.starts_with(&prefix)
             && text.contains("PC99 deleted slot retry reported InvalidCapability")
             && !text.contains("PC99 survivor calls=")
     );
     ensure!(replay_snapshots(dir, true).is_err());
     Ok(last)
+}
+
+#[test]
+fn installed_pair_refusals() -> Result<()> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan01/installed-usb-pair/timeout");
+    let outcome: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("result.json"))?)?;
+    let targets: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("targets.json"))?)?;
+    let late = replay_snapshots(&dir, true)?;
+    ensure!(
+        outcome["passed"] == false
+            && targets["status"] == 124
+            && targets["stdout_bytes"] == 0
+            && targets["submit_us"] == late.timeout
+    );
+    ensure!(replay_recovery(&dir).is_err());
+    let short = dir.with_file_name("short");
+    let submission: serde_json::Value =
+        serde_json::from_slice(&fs::read(short.join("arm-submission.json"))?)?;
+    let failure: serde_json::Value = serde_json::from_slice(&fs::read(short.join("result.json"))?)?;
+    let diagnostic = submission["diagnostic"].as_str().context("diagnostic")?;
+    ensure!(
+        submission["status"] == 1
+            && submission["stdout_bytes"] == 0
+            && diagnostic.contains("short before=97 after=2671) interval_ns=500147162")
+            && diagnostic.contains("placement unconfirmed")
+            && failure["passed"] == false
+            && failure["error"]
+                .as_str()
+                .context("short run")?
+                .ends_with(diagnostic)
+    );
+    Ok(())
+}
+
+pub(super) fn cmdline(pid: u32) -> Result<Vec<String>> {
+    Ok(fs::read_to_string(format!("/proc/{pid}/cmdline"))?
+        .split_terminator('\0')
+        .map(str::to_owned)
+        .collect())
+}
+
+// Observe the owned PC process after timing the operation. The manager
+// also uses KVM, so a host-wide KVM check would not identify this VM.
+fn host_launch(out: &Path, pc: &mut Vm, arm: &mut Vm, elapsed: u128) -> Result<()> {
+    ensure!(pc.0.try_wait()?.is_none() && arm.0.try_wait()?.is_none());
+    let pid = pc.0.id();
+    let mut kvm = Vec::new();
+    for entry in fs::read_dir(format!("/proc/{pid}/fd"))? {
+        let link = match fs::read_link(entry?.path()) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            other => other?,
+        };
+        let s = link.to_string_lossy();
+        if s == "anon_inode:kvm-vm" || s.starts_with("anon_inode:kvm-vcpu:") {
+            kvm.push(s.into_owned());
+        }
+    }
+    kvm.sort();
+    let status = fs::read_to_string(format!("/proc/{pid}/status"))?;
+    let affinity = status
+        .lines()
+        .find_map(|s| s.strip_prefix("Cpus_allowed_list:"))
+        .context("PC affinity")?
+        .trim();
+    let row = json!({"pc_pid":pid,"arm_pid":arm.0.id(),"affinity":affinity,
+        "pc":cmdline(pid)?,"arm":cmdline(arm.0.id())?,"kvm":kvm,"launch_to_reply_us":elapsed});
+    fs::write(out.join("host.json"), serde_json::to_vec_pretty(&row)?)?;
+    ensure!(pc.0.try_wait()?.is_none() && arm.0.try_wait()?.is_none());
+    ensure!(
+        kvm == ["anon_inode:kvm-vcpu:0", "anon_inode:kvm-vm"],
+        "missing single KVM vCPU"
+    );
+    Ok(())
+}
+#[test]
+fn pc_cpu_contract() {
+    use Scenario::*;
+    for scenario in [Both, Discard, Journal, Timeout] {
+        assert_eq!(scenario.pc(), ("tcg", "EPYC-Milan-v2"));
+    }
+    assert_eq!(Single.pc(), ("tcg,thread=single", "EPYC-Milan-v2"));
+    for scenario in [HostBoth, HostDiscard] {
+        assert_eq!(scenario.pc(), ("kvm", "host"));
+    }
+}
+
+// Only the first complete CLI record may supply the ID. A later SSH
+// diagnostic must never choose which claim to inspect.
+pub(super) fn failed_submission<'a>(boot: &str, stderr: &'a [u8]) -> Option<&'a str> {
+    let (line, rest) = std::str::from_utf8(stderr).ok()?.split_once('\n')?;
+    let id = line.strip_prefix(&format!("PC submission MGMT_MANAGER={boot} MGMT_REQUEST="))?;
+    (id.len() == 32
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_digit() || matches!(c, b'a'..=b'f'))
+        && !rest.lines().any(|s| s.starts_with("PC submission ")))
+    .then_some(id)
+}
+
+#[test]
+fn failed_submission_identity() {
+    let boot = "90b3fb77-f081-4b85-9f61-0c2d4a161a8f";
+    let id = "cb3c62592e4c685a55b14fa6d9f718de";
+    let old: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../docs/qualification/jan01/pc-pressure/retained/result.json"
+    ))
+    .unwrap();
+    let msg = old["error"]
+        .as_str()
+        .unwrap()
+        .strip_prefix("exit status: 1 ")
+        .unwrap();
+    assert_eq!(failed_submission(boot, msg.as_bytes()), Some(id));
+    assert_eq!(failed_submission("stale", msg.as_bytes()), None);
+    for bad in [
+        msg.repeat(2),
+        format!("warning\n{msg}"),
+        msg.replace("PC submission", "Arm submission"),
+        msg.replace(id, "a"),
+        msg.replace(id, &"g".repeat(32)),
+        msg.replace(id, &id.to_uppercase()),
+        msg.lines().next().unwrap().to_string(),
+    ] {
+        assert_eq!(failed_submission(boot, bad.as_bytes()), None);
+    }
+}
+
+#[test]
+fn completed_inspection() -> Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan01/pc-failed-inspection");
+    let dir = root.join("timeout");
+    let read = |name: &str| -> Result<serde_json::Value> {
+        Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?)
+    };
+    let lost = read("disconnect.json")?;
+    let recovered = replay_recovery(&dir)?;
+    let result = read("result.json")?;
+    ensure!(
+        fs::read_to_string(root.join("timeout.rc"))? == "0\n"
+            && result["passed"] == true
+            && result["physical_boot_tested"] == false
+            && result["same_inodes"] == true
+            && result["pc99_sha256"] == DISK
+            && lost["timeout_us"] == recovered.timeout
+            && lost["status"] == 124
+            && lost["stdout_bytes"] == 0
+            && lost["stderr"] == "held\n"
+            && lost["boot"] == recovered.placement["manager"]
+            && lost["request"] == recovered.placement["receipt"]["request"]
+            && recovered.serial == read_gzip_64k(&dir, "pc.serial.gz")?
+    );
+    Ok(())
+}
+pub(super) fn check_admission_console(snapshot: &[u8], result: &serde_json::Value) -> Result<()> {
+    let tick = result["receipt"]["challenge"]
+        .as_u64()
+        .context("missing PC challenge")?;
+    let text = String::from_utf8_lossy(snapshot).replace('\r', "");
+    let prompt = format!("[rt] PC99 admission challenge=0x{tick:016x}\n");
+    let (prefix, tail) = text.split_once(&prompt).context("PC challenge mismatch")?;
+    ensure!(
+        prefix.matches("[rt] pd started ok").count() == 5
+            && tail.matches("[rt] pd started ok").count() == 2
+            && tail.starts_with("[rt] PC99 admission granted\n")
+            && tail.contains("PC99 survivor calls=32 page intact suspended slots removed unmapped")
+            && tail.contains("[rt] parking on fault_ep")
+            && !text.contains("admission refused")
+    );
+    Ok(())
 }

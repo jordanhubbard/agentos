@@ -1,0 +1,61 @@
+Linux 7.0.0-56-generic
+uclampset from util-linux 2.41.3
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436  /var/tmp/aos-half.rk62wToJ/images/stock/port.img
+cpu0
+intel_pstate
+powersave
+balance_performance
+800000
+5700000
+1798082
+cpu2
+intel_pstate
+powersave
+balance_performance
+800000
+5700000
+1608631
+cpu4
+intel_pstate
+powersave
+balance_performance
+800000
+5700000
+1518442
+cpu6
+intel_pstate
+powersave
+balance_performance
+800000
+5700000
+1099977
+cpu8
+intel_pstate
+powersave
+balance_performance
+800000
+6000000
+1099989
+cpu10
+intel_pstate
+powersave
+balance_performance
+800000
+6000000
+924906
+cpu12
+intel_pstate
+powersave
+balance_performance
+800000
+5700000
+1325685
+cpu14
+intel_pstate
+powersave
+balance_performance
+800000
+5700000
+2020622

@@ -1,0 +1,5 @@
+{"scenario":"diagnostic","passed":true}
+{"scenario":"readback-diagnostic","passed":true}
+{"scenario":"readback-damaged","passed":true}
+{"scenario":"diagnostic-install","passed":true}
+{"scenario":"diagnostic-debug","passed":true}

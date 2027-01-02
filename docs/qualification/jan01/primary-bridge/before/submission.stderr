@@ -1,0 +1,5 @@
+Arm submission MGMT_MANAGER=bb436363-e847-4712-8860-c84ab50e5961 MGMT_REQUEST=cccccccccccccccccccccccccccccccc
+Error: placement unconfirmed, fence and reconcile before reuse
+
+Caused by:
+    management SSH failed

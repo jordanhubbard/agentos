@@ -1,0 +1,6 @@
+f913bd9c704ac8a5fc7f06603d8edc5f93714e9ebadade2a846c4cb0beb410a3  /var/tmp/aos-rebuilt-menu.Ch9oZN0W/setup/linux
+e7d9a142b84e15aca303510355f852c5a60ba63f16d37048439e140ae11b7393  /var/tmp/aos-rebuilt-menu.Ch9oZN0W/setup/usb.ko.zst
+5b4216de48b78e0168abda9d5a2d224759e46b79da64677d9ea37c0fec214d79  /var/tmp/release010.STNIHMGO/main/_build/evidence/provision-PsqxyI/boot-disks/agentos-pc99.raw
+e7c5f29e0f5cdb007ba4787d0611a824ba2072563aa3b08b0968811989d0b58f  /var/tmp/release010.STNIHMGO/main/_build/evidence/provision-PsqxyI/boot-disks/agentos-pi5b.raw
+be072824aed8d8cb00b788a3486eb874e33404db40397830409d543e3b67f711  _build/tools/agentos-write
+2aa028deb9317646f087d56639ac0efab368d293b8650deede0b521fb73e2074  _build/tools/agentos-readback

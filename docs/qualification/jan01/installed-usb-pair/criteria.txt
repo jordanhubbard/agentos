@@ -1,0 +1,9 @@
+#468. Use one keyboard install of PC99 and Arm virt from the pinned
+primary setup. Keep both descriptors across the two runtime placement
+rounds (including discarded responses) and a third Arm boot via the
+fitted SSH setup and USB FTDI path. Require five distinct management
+boots, six verified replies on USB, inspection and history, and the
+same two device/inode pairs and full digests through completion.
+No input Arm disk or substitute copied disk is allowed for USB.
+Reject even byte-identical replacement. Preserve failures. This
+covers isolated PC99 / Arm virt QEMU VMs only, never physical media.

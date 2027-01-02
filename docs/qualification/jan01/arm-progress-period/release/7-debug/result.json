@@ -1,0 +1,10 @@
+{
+  "after": 5110,
+  "before": 184,
+  "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+  "elapsed_ns": 1143765540,
+  "manager": "7710a1a0-298f-414d-b696-9d876a416891",
+  "passed": true,
+  "physical": false,
+  "profile": "debug"
+}

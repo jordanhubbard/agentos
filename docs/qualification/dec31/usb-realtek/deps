@@ -1,0 +1,3 @@
+insmod /lib/modules/7.0.0-48-generic/kernel/drivers/net/phy/phylink.ko.zst
+insmod /lib/modules/7.0.0-48-generic/kernel/drivers/net/phy/realtek/realtek.ko.zst
+insmod /lib/modules/7.0.0-48-generic/kernel/drivers/net/ethernet/realtek/r8169.ko.zst

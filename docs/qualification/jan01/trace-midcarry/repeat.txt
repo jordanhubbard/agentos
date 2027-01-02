@@ -1,0 +1,6 @@
+The shared-header attempt changed serial and collector ELF digests.
+Preserve it as an identity failure regardless of costs. Repeat the entire
+predeclared order, same thresholds and lab. Generate a requester-only
+private header from the same scalar writer and include it solely from
+parent_pd.c. Require unchanged mid service and collector digests in
+every timed and RX build. Keep independent image and requester pins.

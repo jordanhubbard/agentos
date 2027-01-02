@@ -1,0 +1,1 @@
+{"error":"exit status: 1 PC submission MGMT_MANAGER=84ea9e63-4093-4e52-8e18-72607f8156e2 MGMT_REQUEST=55ac952cf77092c5936c2b84da1751d6\naos-pc: PC admission failed\nError: placement unconfirmed, fence and reconcile before reuse\n\nCaused by:\n    management SSH failed\n","passed":false}

@@ -1,0 +1,10 @@
+#468 private host KVM manager and harness on CPUs 0,2,4,6.
+One uninstrumented Arm virt TCG CPU, stock direct-loader image.
+Compare target A = 16-19 with B = 8,10,12,14, order A B B A B A A B.
+Fresh manager identity and pinned launch each time. Verify manager
+and Arm task masks before and after submission, including actual TCG
+thread, and preserve short refusals. No change to the 4096 threshold,
+500 ms wait, service, firmware or budgets. Require 4/4 B, higher
+minimum count and no worse maximum submission time than A before
+considering B for paired follow-up. This host experiment cannot
+establish board behavior or placement defaults.

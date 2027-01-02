@@ -1,0 +1,17 @@
+{"scenario":"hidden","passed":true}
+{"scenario":"split","passed":true}
+{"scenario":"cancel","passed":true}
+{"scenario":"fixed","passed":true}
+{"scenario":"nonblank","passed":true}
+{"scenario":"digest","passed":true}
+{"scenario":"capacity","passed":true}
+{"scenario":"io","passed":true}
+{"scenario":"pc99","passed":true}
+{"scenario":"pi5b","passed":true}
+{"scenario":"readback-pc99","passed":true}
+{"scenario":"readback-pi5b","passed":true}
+{"scenario":"readback-serial","passed":true}
+{"scenario":"readback-stale","passed":true}
+{"scenario":"readback-wrong-size","passed":true}
+{"scenario":"readback-fixed","passed":true}
+{"scenario":"readback-damaged","passed":true}
