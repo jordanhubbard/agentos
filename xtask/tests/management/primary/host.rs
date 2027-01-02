@@ -205,16 +205,20 @@ fn pressure_boundaries() -> Result<()> {
     Ok(())
 }
 
-#[test]
-fn pressure_replay() -> Result<()> {
-    let root =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01/pc-pressure");
-    let installer = include_str!("../../../../docs/qualification/jan01/pc-pressure/SHA256SUMS")
+fn pressure_installer() -> &'static str {
+    include_str!("../../../../docs/qualification/jan01/pc-pressure/SHA256SUMS")
         .lines()
         .next()
         .unwrap()
         .strip_suffix("  installer.raw")
-        .unwrap();
+        .unwrap()
+}
+
+#[test]
+fn pressure_replay() -> Result<()> {
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01/pc-pressure");
+    let installer = pressure_installer();
     let disk = pressure_pin();
     ensure!(disk != installed_pc::DISK);
     let control = root.join("control");
@@ -323,5 +327,147 @@ fn pressure_replay() -> Result<()> {
         }
     }
     ensure!(managers.len() == 16);
+    Ok(())
+}
+
+fn held_refusal(out: &Path, error: &str) -> Result<()> {
+    use anyhow::Context;
+    let run = out.join("runtime");
+    let mut launch = read(&run, "host.json")?;
+    ensure!(launch["pc"].as_array_mut().context("PC command")?.pop() == Some(json!("-S")));
+    host_profile(&launch, "0,2,4,6")?;
+    let us = launch["launch_to_reply_us"].as_u64().context("elapsed")?;
+    ensure!(us >= 13_000_000 && fs::read(run.join("pc.serial"))?.is_empty());
+    let msg = error
+        .strip_prefix("exit status: 1 ")
+        .context("placement status")?;
+    ensure!(
+        msg.contains("placement unconfirmed, fence and reconcile before reuse")
+            && msg.ends_with("management SSH failed\n")
+    );
+    let first = read(&run, "timeout-0.json")?;
+    let boot = first["boot"].as_str().context("manager")?;
+    ensure!(boot.len() == 36 && boot.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'));
+    let id =
+        installed_pc::failed_submission(boot, msg.as_bytes()).context("submission identity")?;
+    let mut earliest = us;
+    for i in 0..2 {
+        let row = read(&run, &format!("timeout-{i}.json"))?;
+        let begin = row["start_us"].as_u64().context("start")?;
+        let end = row["end_us"].as_u64().context("end")?;
+        ensure!(
+            begin >= earliest
+                && end > begin
+                && row["timeout_us"] == us
+                && row["boot"] == boot
+                && row["request"] == id
+                && row["claim"] == "empty"
+                && row["code"] == 1
+                && row["stdout"] == ""
+                && row["stderr"] == "aos-pc: PC claim unconfirmed\nError: placement unconfirmed, fence and reconcile before reuse\n\nCaused by:\n    management SSH failed\n"
+                && fs::read(run.join(format!("timeout-{i}.serial")))?.is_empty()
+        );
+        earliest = end.checked_add(1_000_000).context("observation time")?;
+    }
+    for name in [
+        "runtime/reconciled.json",
+        "runtime/pc.json",
+        "runtime/placement.json",
+        "second",
+    ] {
+        ensure!(!out.join(name).try_exists()?);
+    }
+    let keyboard = read(&out.join("keyboard"), "result.json")?;
+    ensure!(
+        keyboard["passed"] == true
+            && keyboard["physical"] == false
+            && keyboard["installer"] == pressure_installer()
+            && keyboard["targets"][0]["sha256"] == pressure_pin()
+            && keyboard["targets"][1]["sha256"] == pin("qemu_virt_aarch64.raw")
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "fresh keyboard media, KVM host held before firmware on 0,2,4,6"]
+fn held() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        let err = install(out, Install::PressureHeld)
+            .expect_err("held PC must not place")
+            .to_string();
+        fs::write(out.join("placement-error.txt"), &err)?;
+        held_refusal(out, &err)?;
+        fs::write(
+            out.join("result.json"),
+            serde_json::to_vec_pretty(&json!({
+                "passed":true,"placement_confirmed":false,"physical":false,"held":true,"observations":2
+            }))?,
+        )?;
+        Ok(())
+    })
+}
+
+#[test]
+fn inspection_replay() -> Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan01/pc-failed-inspection");
+    for prefix in ["", "final-"] {
+        for case in ["held", "normal"] {
+            let name = format!("{prefix}{case}");
+            let dir = root.join(&name);
+            ensure!(fs::read_to_string(root.join(format!("{name}.rc")))? == "0\n");
+            if case == "normal" {
+                passed(&dir, Some("8,10,12,14"), pressure_pin())?;
+                for stage in ["runtime", "second"] {
+                    let run = dir.join(stage);
+                    pressure_samples(&unpack(&run, "pc.serial.gz")?)?;
+                    ensure!(!run.join("timeout-0.json").try_exists()?);
+                }
+            } else {
+                let result = read(&dir, "result.json")?;
+                ensure!(
+                    result
+                        == json!({"passed":true,"placement_confirmed":false,"physical":false,"held":true,"observations":2})
+                );
+                let error = fs::read_to_string(dir.join("placement-error.txt"))?;
+                held_refusal(&dir, &error)?;
+                ensure!(
+                    held_refusal(&dir, &error.replace("PC submission", "Arm submission")).is_err()
+                );
+            }
+        }
+    }
+    // A delayed success, different request, or unrelated second observation
+    // must not be counted as a second refusal.
+    let src = root.join("held");
+    let tmp = tempfile::tempdir()?;
+    for part in ["runtime", "keyboard"] {
+        let target = tmp.path().join(part);
+        fs::create_dir(&target)?;
+        for file in fs::read_dir(src.join(part))? {
+            let file = file?;
+            fs::copy(file.path(), target.join(file.file_name()))?;
+        }
+    }
+    let error = fs::read_to_string(src.join("placement-error.txt"))?;
+    held_refusal(tmp.path(), &error)?;
+    let original = read(&src.join("runtime"), "timeout-1.json")?;
+    for (key, value) in [
+        ("boot", json!("stale")),
+        ("request", json!("another")),
+        ("start_us", json!(0)),
+        ("claim", json!("nonempty")),
+        ("code", json!(0)),
+        ("stdout", json!("{}")),
+        ("stderr", json!("connection lost")),
+    ] {
+        let mut row = original.clone();
+        row[key] = value;
+        fs::write(
+            tmp.path().join("runtime/timeout-1.json"),
+            serde_json::to_vec(&row)?,
+        )?;
+        ensure!(held_refusal(tmp.path(), &error).is_err(), "{key}");
+    }
     Ok(())
 }

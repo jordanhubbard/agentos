@@ -6248,3 +6248,13 @@ test-primary-host-replay test-primary-host-screen:
 .PHONY: test-primary-pressure-replay
 test-primary-pressure-replay:
 	/usr/bin/timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- primary::host::pressure_ --nocapture
+
+.PHONY: test-primary-pressure-held
+test-primary-pressure-held: check-installer-admission-local
+	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 5 600 taskset -c 0,2,4,6 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::host::held --nocapture
+	@jq -e '.passed and .held and .observations == 2 and .placement_confirmed == false and .physical == false' "$$MGMT_RESULT/result.json"
+
+.PHONY: test-primary-inspection-replay
+test-primary-inspection-replay:
+	/usr/bin/timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --exact primary::host::inspection_replay installed_pc::failed_submission_identity installed_pc::completed_inspection archive_member_bounds

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
+use super::read_gzip_64k as unpack;
 use super::*;
 #[path = "primary/loss.rs"]
 pub(super) mod loss;
@@ -532,13 +533,17 @@ enum Install {
     Pair,
     HostPair,
     PressurePair,
+    PressureHeld,
     UsbPair,
     Loss(Policy),
 }
 
 fn install(out: &Path, plan: Install) -> Result<()> {
-    let host = matches!(plan, Install::HostPair | Install::PressurePair);
-    let pc_pin = if matches!(plan, Install::PressurePair) {
+    let host = matches!(
+        plan,
+        Install::HostPair | Install::PressurePair | Install::PressureHeld
+    );
+    let pc_pin = if matches!(plan, Install::PressurePair | Install::PressureHeld) {
         pressure_pin()
     } else {
         installed_pc::DISK
@@ -592,7 +597,9 @@ fn install(out: &Path, plan: Install) -> Result<()> {
             dir,
             false,
             Some(&held[1]),
-            paired.then_some(if host {
+            paired.then_some(if matches!(plan, Install::PressureHeld) {
+                installed_pc::Scenario::HostHeld
+            } else if host {
                 installed_pc::Scenario::HostBoth
             } else {
                 installed_pc::Scenario::Both
@@ -869,13 +876,3 @@ fn pc_receipt(p: &serde_json::Value, pc_tx: &[u8]) -> Result<()> {
 
 #[path = "primary/host.rs"]
 mod host;
-
-fn unpack(dir: &Path, name: &str) -> Result<Vec<u8>> {
-    use std::io::Read;
-    let raw = fs::read(dir.join(name))?;
-    let mut reader = flate2::bufread::GzDecoder::new(raw.as_slice());
-    let mut data = Vec::new();
-    (&mut reader).take(65537).read_to_end(&mut data)?;
-    ensure!(reader.get_ref().is_empty() && data.len() <= 65536);
-    Ok(data)
-}

@@ -1897,3 +1897,37 @@ fn enrollment_validation_and_failed_exec_race() -> Result<()> {
     ensure!(refusal(launch().output()?)?.contains("enrollment unavailable"));
     Ok(())
 }
+
+// Require exactly one gzip member and at most 64 KiB of decoded evidence.
+fn read_gzip_64k(dir: &Path, name: &str) -> Result<Vec<u8>> {
+    use std::io::Read;
+    let raw = fs::read(dir.join(name))?;
+    let mut reader = flate2::bufread::GzDecoder::new(raw.as_slice());
+    let mut data = Vec::new();
+    (&mut reader).take(65537).read_to_end(&mut data)?;
+    ensure!(reader.get_ref().is_empty() && data.len() <= 65536);
+    Ok(data)
+}
+
+#[test]
+fn archive_member_bounds() -> Result<()> {
+    use flate2::{write::GzEncoder, Compression};
+    use std::io::Write;
+    let tmp = tempfile::tempdir()?;
+    let decode = |bytes: &[u8]| {
+        fs::write(tmp.path().join("record.gz"), bytes)?;
+        read_gzip_64k(tmp.path(), "record.gz")
+    };
+    let member = |size| -> Result<Vec<u8>> {
+        let mut stream = GzEncoder::new(Vec::new(), Compression::fast());
+        stream.write_all(&vec![42; size])?;
+        Ok(stream.finish()?)
+    };
+    let valid = member(65536)?;
+    ensure!(decode(&valid)? == vec![42; 65536]);
+    ensure!(decode(&member(65537)?).is_err());
+    ensure!(decode(&valid[..valid.len() - 1]).is_err());
+    ensure!(decode(&[valid.clone(), member(0)?].concat()).is_err());
+    ensure!(decode(&[valid, vec![0]].concat()).is_err());
+    Ok(())
+}
