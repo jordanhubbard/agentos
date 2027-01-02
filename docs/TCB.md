@@ -4445,3 +4445,13 @@ Linux filesystem with directory locking and O_TMPFILE. The 4,096-request
 limit applies to both unconfirmed and completed intents. Host compromise,
 rollback, journal replacement or writers ignoring the advisory lock can
 invalidate the evidence. The lock serializes local file publication only.
+
+The [SSH setup USB job](qualification/jan01/usb-progress/) adds an
+explicitly bidirectional FTDI path on the dedicated Linux option 5
+manager. Trust the manager kernel, USB stack, root operator, cable,
+boot firmware and target. A USB serial string identifies inventory only.
+Boot messages and XOR cannot authenticate the target. The console reader
+remains read-only. Its advisory lock and the single-use job guard cannot
+restrain root or prevent electrical traffic during reset. Power loss
+destroys the manager's volatile claim. A timeout, crash or lost channel
+does not establish retirement. Independent target fencing is required.

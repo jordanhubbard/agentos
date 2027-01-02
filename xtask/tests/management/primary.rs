@@ -54,7 +54,7 @@ fn refused(mut bridge: Vm, log: &Path, why: &str) -> Result<()> {
     Ok(())
 }
 
-fn verify_progress(out: &Path, frames: &[u8]) -> Result<()> {
+pub(super) fn verify_progress(out: &Path, frames: &[u8]) -> Result<()> {
     let record: serde_json::Value = serde_json::from_slice(&fs::read(out.join("placement.json"))?)?;
     let receipt = &record["receipt"];
     let mut last = [0; 4];
@@ -134,7 +134,7 @@ fn trial(out: &Path, bad: bool) -> Result<usize> {
     boot(out, tmp.path(), bad, None, None, Loss::None)
 }
 
-fn pin(name: &str) -> &'static str {
+pub(super) fn pin(name: &str) -> &'static str {
     include_str!("../../../boards/rpi5/primary.sha256")
         .lines()
         .filter_map(|l| l.split_once("  "))

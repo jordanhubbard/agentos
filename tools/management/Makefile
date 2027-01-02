@@ -73,6 +73,9 @@ image:
 	  $(CC) -static -Os -Wall -Wextra -Werror "$${flags[@]}" installer.c -o "$$tree/init"
 	  if [[ "$$MGMT_STAGE" != usb-local ]]; then
 	    $(CC) -static -Os -Wall -Wextra -Werror debug.c -o "$$tree/bin/agentos-debug"
+	    if (( pi_control )); then
+	      $(CC) -static -Os -Wall -Wextra -Werror -DAOS_USB_PROGRESS -I../../kernel/agentos-root-task/include/contracts node.c -o "$$tree/bin/aos-usb-progress"
+	    fi
 	    $(CC) -static -Os -Wall -Wextra -Werror -DAOS_USB_CONSOLE capture.c -o "$$tree/bin/aos-capture"
 	  fi
 	  ln "$$tree/init" "$$tree/bin/agentos-install"

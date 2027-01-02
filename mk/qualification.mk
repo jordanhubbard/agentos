@@ -6168,3 +6168,17 @@ test-primary-bridge-loss: check-installer-admission-local
 	/usr/bin/timeout -k 5 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::bridge_loss --nocapture
 	@jq -e '.passed and .same_disks and .manager_loss == false and .automatic_fence and (.managers|length)==3 and .pc_boot and .physical == false' "$$MGMT_RESULT/result.json"
 	@jq -e 'length == 5 and ([.[]|select(.unconfirmed)]|length)==3 and ([.[]|select(.historical)]|length)==2' "$$MGMT_RESULT/runtime/inventory.json"
+
+.PHONY: test-control-usb-progress
+test-control-usb-progress: export SSH_RECHECK_FIT := 1
+test-control-usb-progress:
+	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 180 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::usb_progress::exercise --nocapture
+	@jq -e '.passed and .replies == 6 and .physical == false and .pi_executed == false' "$$MGMT_RESULT/result.json"
+
+.PHONY: test-control-usb-uncertain
+test-control-usb-uncertain: export SSH_RECHECK_FIT := 1
+test-control-usb-uncertain:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 180 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::usb_progress::uncertain --nocapture
+	@jq -e '.passed and .injected and .replay_denied and .inspection_denied and .physical == false' "$$MGMT_RESULT/result.json"

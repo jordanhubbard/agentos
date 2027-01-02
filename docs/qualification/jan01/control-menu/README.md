@@ -124,3 +124,8 @@ base. Independent hashes matched the rotation, write and debug receipts.
 The monitors checked a PC display frame plus two Arm virt UART and text
 captures. All SSH images and keys created for these tests were disposable
 and have been removed. The recorded paths identify the runs only.
+
+Subsequent option 5 builds include the [one-job USB exercise](../usb-progress/)
+on the SSH manager. This requires a dedicated bidirectional test adapter.
+The original archived enrollments predate that helper. Option 4 and local
+keyboard media do not include it.

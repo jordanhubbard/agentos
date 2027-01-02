@@ -1,0 +1,15 @@
+{
+  "base_sha256": "48654623dfdf58875e16e6ea42bcb0987675ca3faefc2eaf5d73d21697ef0b5e",
+  "diagnostic_only": true,
+  "host_pub_sha256": "c2e96376be11a8ab7b248b0afb6fb31afa60e7f3e3063808aec9714cf3d1ab4a",
+  "installed_ssh": false,
+  "passed": true,
+  "pc99_sha256": "ad99730932dbe732e4ea09d78400419015ca0348d590151444add898e677652f",
+  "physical": false,
+  "pi5b_sha256": "8a492489c14806156e14aa7cf7300dd5d6c93a95c741b0b0efa1d401849debe6",
+  "pi_executed": false,
+  "pi_uart_control": false,
+  "schema": 1,
+  "setup_bytes": 201327104,
+  "sha256": "3f0230249f548a8840cb0206bb66513cb1bcd57ff9738fb7d0c7a71719f0141c"
+}

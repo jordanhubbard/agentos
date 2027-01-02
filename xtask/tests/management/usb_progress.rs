@@ -1,0 +1,256 @@
+// SPDX-License-Identifier: BSD-2-Clause
+//! The actual manager FTDI driver carries all commands and replies.
+use super::*;
+use std::io::{BufRead, BufReader, Read};
+
+const ID: &str = "bbca5132000000000000000000000001";
+
+fn start(c: &Client) -> Result<Vm> {
+    let mut ssh = Command::new("/usr/bin/timeout");
+    ssh.args(["-k", "2", "50", "ssh"]);
+    c.pinned(&mut ssh, &c.key, &[]);
+    let mut child = Vm(ssh
+        .arg(format!("aos-usb-progress --start {ID} AOS-LAB"))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?);
+    let mut line = String::new();
+    BufReader::new(child.0.stderr.as_mut().unwrap()).read_line(&mut line)?;
+    ensure!(line == "WAITING FOR PRIMARY\n", "{line}");
+    Ok(child)
+}
+
+fn verify(out: &Path, wire: &[u8]) -> Result<()> {
+    ensure!(wire.len() >= 6 * 39);
+    let (boot, replies) = wire.split_at(wire.len() - 6 * 39);
+    ensure!(
+        boot.ends_with(b"\r\nAOS-PORT-1\r\n")
+            && boot.windows(19).any(|p| p == b"AOS payload matched")
+    );
+    primary::verify_progress(out, replies)
+}
+
+#[test]
+#[ignore = "private fitted control installer and primary Arm release"]
+fn exercise() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        ensure!(env::var("SSH_RECHECK_FIT")? == "1");
+        let tmp = tempfile::tempdir_in("/var/tmp")?;
+        let image = tmp.path().join("image");
+        let (setup, host) = stage_enrolled(tmp.path(), &image)?;
+        let target = image.join("arm");
+        fs::create_dir(&target)?;
+        let inputs = PathBuf::from(env::var("PRIMARY_OUT")?);
+        for (name, dest) in [
+            ("virtboot/u-boot.bin", "boot.bin"),
+            ("qemu_virt_aarch64.raw", "disk.raw"),
+        ] {
+            copy_input(&inputs.join(name), &target.join(dest), 96 << 20)?;
+            check(&target.join(dest), primary::pin(name))?;
+        }
+        let (c, mut cmd) = manager_vm(tmp.path(), &image, true, false)?;
+        let mut machine = vm(&mut cmd, &out.join("qemu.log"))?;
+        ensure!(menu_matches(
+            &wait_screen(&c, "Select a board")?,
+            true,
+            false
+        ));
+        let mut monitor = UnixStream::connect(image.join("monitor"))?;
+        load_adapter(&c)?;
+        let reject = |command: &str, reason: &str| -> Result<()> {
+            let reply = c.noninteractive(&c.key, command, &[])?;
+            ensure!(
+                matches!(reply.status.code(), Some(1 | 2))
+                    && reply.stdout.is_empty()
+                    && String::from_utf8_lossy(&reply.stderr).contains(reason),
+                "{reply:?}"
+            );
+            println!("refused {reason}");
+            Ok(())
+        };
+        let request = format!("aos-usb-progress --start {ID} AOS-LAB");
+        reject(
+            "aos-usb-progress --start invalid AOS-LAB",
+            "invalid Arm request ID",
+        )?;
+        reject(
+            &format!("aos-usb-progress --start {ID} wrong"),
+            "unexpected USB identity",
+        )?;
+        for (input, reason) in [
+            ("\r\nAOS-PORT-1\r\n", "missing hash marker"),
+            ("AOS hash refused", "payload refused"),
+            (
+                "\r\nAOS payload matched\r\n\r\nAOS payload matched\r\n",
+                "duplicate hash marker",
+            ),
+        ] {
+            let mut fake = UnixStream::connect(image.join("probe"))?;
+            let mut child = start(&c)?;
+            fake.write_all(input.as_bytes())?;
+            let mut err = String::new();
+            child.0.stderr.take().unwrap().read_to_string(&mut err)?;
+            ensure!(
+                child.0.wait()?.code() == Some(1) && err.contains(reason),
+                "{err}"
+            );
+            fake.set_nonblocking(true)?;
+            ensure!(
+                matches!(fake.read(&mut [0;1]),Err(e) if e.kind()==std::io::ErrorKind::WouldBlock)
+            );
+            println!("no command after {reason}");
+        }
+        let mut child = start(&c)?;
+        reject("agentos-debug AOS-LAB", "console busy")?;
+        reject(&request, "operator busy")?;
+        let mut arm=vm(Command::new("qemu-system-aarch64").current_dir(&target).args(
+            "-machine virt,virtualization=on,secure=off,highmem=off -cpu cortex-a57 -accel tcg -m 2G -smp 1 -nodefaults -display none -monitor none -chardev socket,id=uart,path=../probe,logfile=wire.tx -serial chardev:uart -bios boot.bin -drive if=none,id=media,format=raw,readonly=on,file=disk.raw -device virtio-blk-pci,drive=media".split_whitespace()),&out.join("arm.log"))?;
+        let status = child.0.wait()?;
+        let mut stderr = String::new();
+        child.0.stderr.take().unwrap().read_to_string(&mut stderr)?;
+        fs::copy(target.join("wire.tx"), out.join("wire.tx"))?;
+        ensure!(status.success(), "{status} {stderr}");
+        let mut data = Vec::new();
+        child.0.stdout.take().unwrap().read_to_end(&mut data)?;
+        let receipt: serde_json::Value = serde_json::from_slice(&data)?;
+        ensure!(
+            receipt["request"] == ID
+                && receipt["retired"] == 1
+                && receipt["epoch"] == 2
+                && receipt["seq"] == 6
+        );
+        fs::write(
+            out.join("placement.json"),
+            serde_json::to_vec_pretty(&json!({"receipt":receipt}))?,
+        )?;
+        let wire = fs::read(out.join("wire.tx"))?;
+        verify(out, &wire)?;
+        ensure!(
+            c.command(&format!("aos-usb-progress --inspect {ID}"))?
+                .as_bytes()
+                == data
+        );
+        reject(
+            "aos-usb-progress --inspect aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "Arm claim unconfirmed",
+        )?;
+        reject(&request, "progress admission unavailable")?;
+        ensure!(arm.0.try_wait()?.is_none() && fs::read(target.join("wire.tx"))? == wire);
+        arm.0.kill()?;
+        arm.0.wait()?;
+        poweroff(&mut machine, &mut monitor)?;
+        check(&image.join("installer.raw"), &setup)?;
+        tmp.close()?;
+        fs::write(
+            out.join("result.json"),
+            serde_json::to_vec_pretty(
+                &json!({"passed":true,"physical":false,"pi_executed":false,"host_pub_sha256":host,"installer_sha256":setup,"replies":6,"request":ID}),
+            )?,
+        )?;
+        Ok(())
+    })
+}
+
+// Drive only the first STATUS on a separate setup boot. Never present
+// this injected peer as evidence of a successful Arm execution.
+#[test]
+#[ignore = "private control installer and injected invalid USB response"]
+fn uncertain() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        ensure!(env::var("SSH_RECHECK_FIT")? == "1");
+        let tmp = tempfile::tempdir_in("/var/tmp")?;
+        let image = tmp.path().join("image");
+        let (setup, _) = stage_enrolled(tmp.path(), &image)?;
+        let (c, mut cmd) = manager_vm(tmp.path(), &image, true, false)?;
+        let mut machine = vm(&mut cmd, &out.join("qemu.log"))?;
+        ensure!(menu_matches(
+            &wait_screen(&c, "Select a board")?,
+            true,
+            false
+        ));
+        let mut monitor = UnixStream::connect(image.join("monitor"))?;
+        load_adapter(&c)?;
+        let mut peer = UnixStream::connect(image.join("probe"))?;
+        peer.set_read_timeout(Some(Duration::from_secs(5)))?;
+        let mut child = start(&c)?;
+        peer.write_all(b"\r\nAOS payload matched\r\n\r\nAOS-PORT-1\r\n")?;
+        let mut req = [0; 8];
+        peer.read_exact(&mut req)?;
+        ensure!(req == [1, 1, 3, 0, 0, 0, 0, 3], "{req:?}");
+        peer.write_all(&[0; 39])?;
+        let mut err = String::new();
+        child.0.stderr.take().unwrap().read_to_string(&mut err)?;
+        ensure!(
+            child.0.wait()?.code() == Some(1)
+                && err.contains("invalid response, execution uncertain"),
+            "{err}"
+        );
+        ensure!(child.0.stdout.take().unwrap().read(&mut [0; 1])? == 0);
+        for op in [format!("--start {ID} AOS-LAB"), format!("--inspect {ID}")] {
+            let result = c.noninteractive(&c.key, &format!("aos-usb-progress {op}"), &[])?;
+            ensure!(
+                result.status.code() == Some(1)
+                    && result.stdout.is_empty()
+                    && String::from_utf8_lossy(&result.stderr)
+                        .contains("previous exchange uncertain, fence target before recovery"),
+                "{result:?}"
+            );
+        }
+        peer.set_nonblocking(true)?;
+        ensure!(matches!(peer.read(&mut [0;1]),Err(e) if e.kind()==std::io::ErrorKind::WouldBlock));
+        poweroff(&mut machine, &mut monitor)?;
+        check(&image.join("installer.raw"), &setup)?;
+        tmp.close()?;
+        fs::write(
+            out.join("result.json"),
+            serde_json::to_vec_pretty(
+                &json!({"passed":true,"physical":false,"injected":true,"installer_sha256":setup,"request":req,"replay_denied":true,"inspection_denied":true}),
+            )?,
+        )?;
+        Ok(())
+    })
+}
+
+#[test]
+fn replay() -> Result<()> {
+    let evidence =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01/usb-progress");
+    let live = evidence.join("live");
+    let wire = fs::read(live.join("wire.tx"))?;
+    verify(&live, &wire)?;
+    let record = |name: &str| -> Result<serde_json::Value> {
+        Ok(serde_json::from_slice(&fs::read(evidence.join(name))?)?)
+    };
+    let success = record("live/result.json")?;
+    let failed = record("uncertain/result.json")?;
+    ensure!(
+        success["passed"] == true
+            && success["physical"] == false
+            && success["pi_executed"] == false
+            && success["request"] == ID
+            && success["replies"] == 6
+            && success["installer_sha256"]
+                .as_str()
+                .is_some_and(|s| s.len() == 64)
+            && failed
+                == json!({"passed":true,"injected":true,"physical":false,"installer_sha256":success["installer_sha256"],"request":[1,1,3,0,0,0,0,3],"replay_denied":true,"inspection_denied":true})
+    );
+    let job = record("live/placement.json")?;
+    ensure!(
+        job["receipt"]["request"] == ID
+            && job["receipt"]["retired"] == 1
+            && job["receipt"]["epoch"] == 2
+            && job["receipt"]["seq"] == 6
+    );
+    ensure!(verify(&live, &wire[..wire.len() - 1]).is_err());
+    for i in 0..6 {
+        let mut bad = wire.clone();
+        let offset = bad.len() - (6 - i) * 39;
+        // Retain the XOR while changing state or an independently logged count.
+        bad[offset + if i < 2 { 3 } else { 6 }] ^= 1;
+        bad[offset + 38] ^= 1;
+        ensure!(verify(&live, &bad).is_err());
+    }
+    Ok(())
+}
