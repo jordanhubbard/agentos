@@ -1,0 +1,2 @@
+{"level":"warn","ts":"2027-01-02T00:20:48.697452-0800","logger":"etcd-client","caller":"v3/retry_interceptor.go:63","msg":"retrying of unary invoker failed","target":"etcd-endpoints://0xc0001774a0/127.0.0.1:41045","attempt":0,"error":"rpc error: code = Unavailable desc = error reading from server: EOF"}
+Error: rpc error: code = Unavailable desc = error reading from server: EOF

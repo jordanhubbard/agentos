@@ -1,0 +1,7 @@
+#516. Drop the TLS path to the active etcdctl fencer after observing a
+committed assertion with a separate read. Do not decrypt or fabricate
+server data. Require no stdout verdict and a failed client, then require
+the ordinary independent transaction to confirm the exact active job and
+fence. Exercise an original and a successor with real TLS voters and six
+mixed Linux QEMU workers. Check stale and duplicate attempts, retained
+starts, cleanup, and ordinary uncensored mode. No physical fencing claim.
