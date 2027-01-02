@@ -56,6 +56,8 @@ fn main() -> Result<()> {
     let out = match op.as_deref() {
         Some("id") => format!("{}\n", request()?.id()?),
         Some("reserve") => request()?.transaction(Action::Reserve)?,
+        Some("record-fence") => request()?.record_fence()?,
+        Some("record-fence-resumed") => handoff()?.record_fence()?,
         Some("check-inspect") => original(reply()?, "active")?,
         Some("check-inspect-retired") => original(reply()?, "retired")?,
         Some("check-inspect-cancelled") => original(reply()?, "cancelled")?,

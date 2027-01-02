@@ -1920,7 +1920,9 @@ The dedicated trusted issuer needs compare/read rights over its inputs,
 grant keys, start keys and pool metadata. Give it writes to the seven
 specific grant keys, the six `cm5/pool/board/BOARD` entries, the single
 `cm5/pool/tenant/TENANT` entry and `cm5/pool/job/JOB`. Only a separate
-fencing authority may write `cm5/pool/fence/JOB`. Never give the issuer
+fencing authority may write `cm5/pool/fence/JOB`. Grant that authority
+read access to this exact fence and its corresponding `cm5/pool/job/JOB`
+for the conditional assertion below. Never give the issuer
 write access to inventory, quotas, fences or starts. Keep the existing
 exact-key worker and coordinator permissions. Use a new private directory
 and allocation-specific credentials. On the trusted issuer host, with
@@ -1961,8 +1963,8 @@ seven processes start simultaneously.
 * After even one start, keep capacity occupied across timeouts, crashes
   and partitions. Stop new launches, revoke launch access and independently
   fence all seven participants and their writable resources. Maintain
-  exclusion through retirement. Only then may the fencing authority write
-  the exact allocation ID without a trailing newline to the job fence key.
+  exclusion through retirement. Only then may the fencing authority
+  [record the fence](#record-an-independent-fence).
   Use `retire` with the original request and issuer credentials. The
   recorded assertion cannot itself stop a process or a machine.
 * Submit either release transaction as above with fresh files. Expect
@@ -1974,6 +1976,37 @@ seven processes start simultaneously.
 [Mixed QEMU evidence](../../docs/qualification/dec31/cm5-atomic/) covers
 one software pool. Whole-board admission does not enforce local CPU or
 memory budgets, GPU isolation, board identity, or automatic recovery.
+
+### Record an independent fence
+
+After independently stopping all possible writers and blocking new launches,
+use the fencing identity on the trusted operator host. Check the job and
+allocation ID against the exclusion record. For the original allocation
+use the original request. For a replacement use `record-fence-resumed`
+and the exact committed handoff JSON, including all earlier transitions.
+Keep exclusion in force throughout the next transfer or retirement.
+
+```sh
+set -eu
+umask 077
+attempt=$(mktemp -d)
+"$tool" record-fence <request.json >"$attempt/fence.txn"
+/usr/bin/timeout -k 2 12 env -i ETCDCTL_API=3 "$(command -v etcdctl)" \
+    --endpoints="$endpoint" --command-timeout=6s --insecure-transport=false \
+    --cacert=member.crt --cert=fencer.crt --key=fencer.key \
+    txn <"$attempt/fence.txn" >"$attempt/reply"
+printf 'SUCCESS\n\nOK\n' | cmp - "$attempt/reply"
+```
+
+The transaction requires the exact active ID. The original requires
+an absent fence. Each successor requires its immediate predecessor's
+ID in the fence. A repeat fails even if the first submission succeeded.
+On any ambiguity keep dispatch stopped and reconcile both keys against
+the authenticated quorum and independent exclusion record. Never delete
+the fence or retry with a blind put. A delayed put could overwrite a
+newer assertion. The trusted fencing identity still has direct write
+access to that one key. Neither etcd nor this command enforces physical
+exclusion. See the [mixed fleet checks](../../docs/qualification/jan02/cm5-fence/).
 
 ### Check an uncertain reservation before any start
 
@@ -2092,7 +2125,7 @@ reply inspect the quorum and preserve exclusion. Another retirement
 or resume may have won. Never issue individual grants as a fallback.
 
 After stopping and independently fencing the replacements, have the
-fencing authority update the job fence with the handoff ID. Submit
+fencing authority use `record-fence-resumed` with that handoff. Submit
 `retire-resumed` using the same handoff request. Retain all epochs'
 start records. See [the mixed restart trial](../../docs/qualification/dec31/cm5-handoff/).
 

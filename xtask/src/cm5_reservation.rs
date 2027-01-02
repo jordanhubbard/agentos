@@ -39,6 +39,20 @@ enum Release {
     Retired,
 }
 
+// The operator has already established exclusion. Publish that assertion
+// only for its exact active allocation and expected fence history.
+fn fence_transaction(job: &str, id: &str, previous: Option<&str>) -> String {
+    let record = format!("cm5/pool/job/{job}");
+    let fence = format!("cm5/pool/fence/{job}");
+    let prior = match previous {
+        Some(old) => format!(r#"value("{fence}") = "{old}""#),
+        None => format!(r#"version("{fence}") = "0""#),
+    };
+    format!(
+        "value(\"{record}\") = \"active-{id}\"\n{prior}\n\nput {fence} {id}\n\nget {record}\n\n"
+    )
+}
+
 impl Reservation {
     // Use fixed-width fields in slot order. Never interpolate user-provided
     // paths or unvalidated values into the etcdctl transaction language.
@@ -76,6 +90,10 @@ impl Reservation {
 
     pub fn transaction(&self, action: Action) -> Result<String> {
         self.build(action, None)
+    }
+
+    pub fn record_fence(&self) -> Result<String> {
+        Ok(fence_transaction(&self.job, &self.id()?, None))
     }
 
     /// Cancellation is confined to an unstarted original reservation.
@@ -483,6 +501,13 @@ impl Handoff {
                 u8::from(present)
             ));
         }
+    }
+    pub fn record_fence(&self) -> Result<String> {
+        Ok(fence_transaction(
+            &self.source.job,
+            &self.id()?,
+            Some(&self.predecessor()?.0),
+        ))
     }
     pub fn inspect(&self) -> Result<String> {
         self.next().build(Action::Inspect, Some(self))

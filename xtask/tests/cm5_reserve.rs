@@ -731,3 +731,62 @@ fn cancellation_requires_the_exact_unstarted_release() {
     }
     assert!(!run("inspect-cancelled-resumed", &request).status.success());
 }
+
+#[test]
+fn fence_assertion_names_only_the_active_job_and_expected_predecessor() {
+    let handoff = include_bytes!("../../docs/qualification/dec31/cm5-handoff/fixture/handoff.json");
+    let repeat = include_bytes!("../../docs/qualification/dec31/cm5-partial/final/repeat.json");
+    let id = |action, bytes: &[u8]| {
+        let output = run(action, bytes);
+        assert!(output.status.success());
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    };
+    let check = |bytes: &[u8], previous: Option<String>| {
+        let request: serde_json::Value = serde_json::from_slice(bytes).unwrap();
+        let (op, current, job) = if previous.is_some() {
+            (
+                "record-fence-resumed",
+                id("handoff-id", bytes),
+                &request["source"]["job"],
+            )
+        } else {
+            ("record-fence", id("id", bytes), &request["job"])
+        };
+        let job = job.as_str().unwrap();
+        let key = format!("cm5/pool/fence/{job}");
+        let active = format!("cm5/pool/job/{job}");
+        let guard = match previous {
+            Some(prior) => format!("value(\"{key}\") = \"{prior}\""),
+            None => format!("version(\"{key}\") = \"0\""),
+        };
+        let expected = format!("value(\"{active}\") = \"active-{current}\"\n{guard}\n\nput {key} {current}\n\nget {active}\n\n");
+        let result = run(op, bytes);
+        assert!(result.status.success());
+        assert_eq!(result.stdout, expected.as_bytes());
+    };
+    check(REQUEST, None);
+    let first: serde_json::Value = serde_json::from_slice(handoff).unwrap();
+    check(
+        handoff,
+        Some(id("id", &serde_json::to_vec(&first["source"]).unwrap())),
+    );
+    let mut prior: serde_json::Value = serde_json::from_slice(repeat).unwrap();
+    let step = prior["previous"].as_array_mut().unwrap().pop().unwrap();
+    for key in ["epoch", "crl", "checkpoint"] {
+        prior[key] = step[key].clone();
+    }
+    check(
+        repeat,
+        Some(id("handoff-id", &serde_json::to_vec(&prior).unwrap())),
+    );
+    let mut invalid: serde_json::Value = serde_json::from_slice(REQUEST).unwrap();
+    invalid["job"] = "bad\nput other value".into();
+    for (op, input) in [
+        ("record-fence", &serde_json::to_vec(&invalid).unwrap()[..]),
+        ("record-fence-resumed", REQUEST),
+        ("record-fence", &handoff[..]),
+    ] {
+        let result = run(op, input);
+        assert!(!result.status.success() && result.stdout.is_empty());
+    }
+}
