@@ -1,0 +1,107 @@
+{
+  "distribution_review_complete": false,
+  "packages": {
+    "busybox": {
+      "binary": "busybox-static",
+      "installed": "1:1.37.0-7ubuntu1",
+      "members": [
+        "busybox_1.37.0.orig.tar.bz2",
+        "busybox_1.37.0.orig.tar.bz2.asc",
+        "busybox_1.37.0-7ubuntu1.debian.tar.xz",
+        "busybox_1.37.0-7ubuntu1.dsc"
+      ],
+      "source_version": "1:1.37.0-7ubuntu1",
+      "suite": "resolute"
+    },
+    "glibc": {
+      "binary": "libc6:amd64",
+      "installed": "2.43-2ubuntu2.9",
+      "members": [
+        "glibc_2.43.orig.tar.xz",
+        "glibc_2.43.orig.tar.xz.asc",
+        "glibc_2.43-2ubuntu2.9.debian.tar.xz",
+        "glibc_2.43-2ubuntu2.9.dsc"
+      ],
+      "source_version": "2.43-2ubuntu2.9",
+      "suite": "resolute-updates"
+    },
+    "grub2": {
+      "binary": "grub2-common",
+      "installed": "2.14-2ubuntu2.1",
+      "members": [
+        "grub2_2.14.orig.tar.xz",
+        "grub2_2.14-2ubuntu2.1.debian.tar.xz",
+        "grub2_2.14-2ubuntu2.1.dsc"
+      ],
+      "source_version": "2.14-2ubuntu2.1",
+      "suite": "resolute-updates"
+    },
+    "grub2-unsigned": {
+      "binary": "grub-efi-amd64-bin",
+      "installed": "2.14-2ubuntu1",
+      "members": [
+        "grub2-unsigned_2.14.orig.tar.xz",
+        "grub2-unsigned_2.14-2ubuntu1.debian.tar.xz",
+        "grub2-unsigned_2.14-2ubuntu1.dsc"
+      ],
+      "source_version": "2.14-2ubuntu1",
+      "suite": "resolute"
+    },
+    "libzstd": {
+      "binary": "libzstd1:amd64",
+      "installed": "1.5.7+dfsg-3ubuntu0.1",
+      "members": [
+        "libzstd_1.5.7+dfsg.orig.tar.xz",
+        "libzstd_1.5.7+dfsg-3ubuntu0.1.debian.tar.xz",
+        "libzstd_1.5.7+dfsg-3ubuntu0.1.dsc"
+      ],
+      "source_version": "1.5.7+dfsg-3ubuntu0.1",
+      "suite": "resolute-updates"
+    },
+    "linux": {
+      "binary": "linux-modules-7.0.0-48-generic",
+      "installed": "7.0.0-48.48",
+      "members": [
+        "linux_7.0.0.orig.tar.gz",
+        "linux_7.0.0-48.48.diff.gz",
+        "linux_7.0.0-48.48.dsc"
+      ],
+      "source_version": "7.0.0-48.48",
+      "suite": "resolute-security"
+    },
+    "linux-signed": {
+      "binary": "linux-image-7.0.0-48-generic",
+      "installed": "7.0.0-48.48",
+      "members": [
+        "linux-signed_7.0.0-48.48.tar.xz",
+        "linux-signed_7.0.0-48.48.dsc"
+      ],
+      "source_version": "7.0.0-48.48",
+      "suite": "resolute-security"
+    },
+    "openssl": {
+      "binary": "libssl3t64:amd64",
+      "installed": "3.5.5-1ubuntu3.8",
+      "members": [
+        "openssl_3.5.5.orig.tar.gz",
+        "openssl_3.5.5.orig.tar.gz.asc",
+        "openssl_3.5.5-1ubuntu3.8.debian.tar.xz",
+        "openssl_3.5.5-1ubuntu3.8.dsc"
+      ],
+      "source_version": "3.5.5-1ubuntu3.8",
+      "suite": "resolute-updates"
+    },
+    "zlib": {
+      "binary": "zlib1g:amd64",
+      "installed": "1:1.3.dfsg+really1.3.1-1ubuntu3.2",
+      "members": [
+        "zlib_1.3.dfsg+really1.3.1.orig.tar.gz",
+        "zlib_1.3.dfsg+really1.3.1-1ubuntu3.2.debian.tar.xz",
+        "zlib_1.3.dfsg+really1.3.1-1ubuntu3.2.dsc"
+      ],
+      "source_version": "1:1.3.dfsg+really1.3.1-1ubuntu3.2",
+      "suite": "resolute-updates"
+    }
+  },
+  "scope": "Ubuntu source package notices for standard keyboard setup only"
+}

@@ -5534,11 +5534,12 @@ inventory-installer-transfer inventory-rebuilt-transfer inventory-terminal-trans
 	@/usr/bin/timeout -k 10 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::inventory::$(patsubst installer,standard,$(word 2,$(subst -, ,$@))) --nocapture
 	@jq -e '.passed == true and .embedded_match == true and .physical == false' "$$MGMT_RESULT/result.json"
 
-.PHONY: fetch-installer-sources verify-installer-sources unpack-installer-sources
-fetch-installer-sources verify-installer-sources unpack-installer-sources:
+.PHONY: fetch-installer-sources verify-installer-sources unpack-installer-sources export-installer-notices
+fetch-installer-sources verify-installer-sources unpack-installer-sources export-installer-notices:
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
-	@/usr/bin/timeout -k 10 3600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::sources::$(firstword $(subst -, ,$@)) --nocapture
+	@/usr/bin/timeout -k 10 3600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::sources::$(if $(filter export-installer-notices,$@),notices,$(firstword $(subst -, ,$@))) --nocapture
 	@jq -e '.passed == true and (.packages|length)==9 and (.files|length)==35' "$$MGMT_RESULT/result.json"
+	@if test "$@" = export-installer-notices; then cd "$$MGMT_RESULT/notices" && sha256sum --strict -c SHA256SUMS; fi
 
 # Private offline Pi build inputs. Keep the SDK, firmware and sources
 # outside release assets. Publish only into a fresh output directory.

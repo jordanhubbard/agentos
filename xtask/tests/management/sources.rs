@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Exact Ubuntu source inputs for the standard private keyboard kit.
-//! Only the unpack test extracts packages. No system APT changes or builds.
+//! Only unpack and notices extract packages. No system APT changes or builds.
 use super::*;
 use anyhow::Context;
 use std::collections::BTreeMap;
@@ -96,7 +96,13 @@ fn checks<'a>(text: &'a str, key: &str) -> Result<Vec<(&'a str, u64, &'a str)>> 
     Ok(rows)
 }
 
-fn collect(out: &Path, offline: Option<&Path>, unpack: bool) -> Result<()> {
+enum Review {
+    Archives,
+    Trees,
+    Notices,
+}
+
+fn collect(out: &Path, offline: Option<&Path>, review: Review) -> Result<()> {
     let mut packages = BTreeMap::new();
     let mut wanted = BTreeMap::new();
     for row in TABLE.lines() {
@@ -180,8 +186,19 @@ fn collect(out: &Path, offline: Option<&Path>, unpack: bool) -> Result<()> {
             fs::read_dir(src)?.count() == c.files.len(),
             "unexpected source entries"
         );
-        if unpack {
-            validate_trees(out, &dir, &packages)?;
+        match review {
+            Review::Archives => (),
+            Review::Trees => validate_trees(out, &dir, &packages, None)?,
+            Review::Notices => {
+                let stage = tempfile::tempdir_in(out)?;
+                validate_trees(out, &dir, &packages, Some(stage.path()))?;
+                finish_notices(
+                    stage.path(),
+                    &packages,
+                    Path::new("/usr/share/common-licenses"),
+                )?;
+                fs::rename(stage.path(), out.join("notices"))?;
+            }
         }
         fs::remove_dir_all(&dir)?;
     }
@@ -195,23 +212,32 @@ fn collect(out: &Path, offline: Option<&Path>, unpack: bool) -> Result<()> {
 #[test]
 #[ignore = "downloads historical Ubuntu source archives to fresh private storage"]
 fn fetch() -> Result<()> {
-    report("MGMT_RESULT", |out| collect(out, None, false))
+    report("MGMT_RESULT", |out| collect(out, None, Review::Archives))
+}
+
+fn offline(review: Review) -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        let source = PathBuf::from(env::var("INSTALLER_SOURCES")?);
+        ensure!(source.symlink_metadata()?.is_dir());
+        collect(out, Some(&source), review)
+    })
 }
 
 #[test]
 #[ignore = "requires an existing private source bundle"]
 fn verify() -> Result<()> {
-    report("MGMT_RESULT", |out| {
-        let source = PathBuf::from(env::var("INSTALLER_SOURCES")?);
-        ensure!(source.symlink_metadata()?.is_dir());
-        collect(out, Some(&source), false)
-    })
+    offline(Review::Archives)
 }
 
 // Invoke dpkg-source only on the per-run copies after the complete
 // snapshot chain and file set have passed. Retain the independent
 // signature diagnostics even when dpkg merely warns.
-fn validate_trees(out: &Path, dir: &Path, packages: &BTreeMap<String, Value>) -> Result<()> {
+fn validate_trees(
+    out: &Path,
+    dir: &Path,
+    packages: &BTreeMap<String, Value>,
+    notices: Option<&Path>,
+) -> Result<()> {
     let scratch = tempfile::tempdir_in(out)?;
     let mut rows = BTreeMap::new();
     for (name, pkg) in packages {
@@ -245,6 +271,15 @@ fn validate_trees(out: &Path, dir: &Path, packages: &BTreeMap<String, Value>) ->
             read("Source")? == *name && version == pkg["source_version"],
             "changelog mismatch {name}"
         );
+        if let Some(stage) = notices {
+            let debian = root.join("debian");
+            ensure!(debian.symlink_metadata()?.is_dir());
+            copy_input(
+                &debian.join("copyright"),
+                &stage.join(format!("{name}.copyright")),
+                1 << 20,
+            )?;
+        }
         println!("unpacked {name} {version}");
         rows.insert(name, version);
         fs::remove_dir_all(root)?;
@@ -257,11 +292,75 @@ fn validate_trees(out: &Path, dir: &Path, packages: &BTreeMap<String, Value>) ->
 #[test]
 #[ignore = "requires verified Ubuntu archives, dpkg-source and disposable scratch"]
 fn unpack() -> Result<()> {
-    report("MGMT_RESULT", |out| {
-        let source = PathBuf::from(env::var("INSTALLER_SOURCES")?);
-        ensure!(source.symlink_metadata()?.is_dir());
-        collect(out, Some(&source), true)
-    })
+    offline(Review::Trees)
+}
+
+// This fixed inventory is for the nine source packages above. Never open
+// paths supplied by package prose. Preserve the original notice bytes.
+fn finish_notices(stage: &Path, packages: &BTreeMap<String, Value>, common: &Path) -> Result<()> {
+    let pins = include_str!("../../../boards/installer/common-licenses.sha256");
+    let mut files: Vec<_> = packages
+        .keys()
+        .map(|name| format!("{name}.copyright"))
+        .collect();
+    fs::create_dir(stage.join("common-licenses"))?;
+    for line in pins.lines() {
+        let (pin, name) = line.split_once("  ").context("license pin")?;
+        let relative = format!("common-licenses/{name}");
+        let dest = stage.join(&relative);
+        copy_input(&common.join(name), &dest, 1 << 20)?;
+        check(&dest, pin)?;
+        files.push(relative);
+    }
+    fs::write(
+        stage.join("packages.json"),
+        serde_json::to_vec_pretty(&json!({
+            "scope":"Ubuntu source package notices for standard keyboard setup only",
+            "distribution_review_complete":false,"packages":packages
+        }))?,
+    )?;
+    files.push("packages.json".into());
+    let sums = ok(Command::new("sha256sum")
+        .current_dir(stage)
+        .args(files)
+        .output()?)?;
+    fs::write(stage.join("SHA256SUMS"), sums)?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires verified Ubuntu archives and pinned common license texts"]
+fn notices() -> Result<()> {
+    offline(Review::Notices)
+}
+
+#[test]
+fn reject_missing_changed_or_linked_license() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let file = tmp.path().join("Apache-2.0");
+    let reject = |expected: Option<i32>| -> Result<()> {
+        let stage = tempfile::tempdir_in(tmp.path())?;
+        let err = finish_notices(stage.path(), &BTreeMap::new(), tmp.path()).unwrap_err();
+        if let Some(code) = expected {
+            ensure!(
+                err.downcast_ref::<std::io::Error>()
+                    .and_then(|e| e.raw_os_error())
+                    == Some(code)
+            );
+        } else {
+            ensure!(
+                err.to_string().contains("hash mismatch") && err.to_string().contains("Apache-2.0")
+            );
+        }
+        ensure!(!stage.path().join("SHA256SUMS").exists());
+        Ok(())
+    };
+    reject(Some(libc::ENOENT))?;
+    fs::write(&file, b"modified")?;
+    reject(None)?;
+    fs::remove_file(&file)?;
+    std::os::unix::fs::symlink("/dev/null", file)?;
+    reject(Some(libc::ELOOP))
 }
 
 #[test]

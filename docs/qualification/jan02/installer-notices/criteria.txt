@@ -1,0 +1,6 @@
+Use only authenticated local Ubuntu source inputs for the standard keyboard kit.
+Retain nine exact debian/copyright files, their binary and source mappings
+and pinned common texts. Verify every digest independently and repeat from
+fresh scratch. Preserve fetch/verify/unpack formats. Reject missing or
+altered common files, links and changed archive content. No public upload,
+device operation or automatic distribution clearance.
