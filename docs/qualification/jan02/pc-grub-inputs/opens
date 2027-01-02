@@ -1,0 +1,6 @@
+execve("/var/tmp/aos-grub.gJQF2vFG/final/.tmpGjuYNJ/packages/usr/bin/grub-mkstandalone", ["/var/tmp/aos-grub.gJQF2vFG/final/.tmpGjuYNJ/packages/usr/bin/grub-mkstandalone", "-O", "x86_64-efi", "-d", "/var/tmp/aos-grub.gJQF2vFG/final/.tmpGjuYNJ/packages/usr/lib/grub/x86_64-efi", "--locales=", "--fonts=", "-o", "agentos-pc99.efi", "boot/grub/grub.cfg=boot/grub/grub.cfg", "boot/sel4_32.elf=boot/sel4_32.elf", "boot/root_task.elf=boot/root_task.elf"], 0x72d60c0082a0 /* 106 vars */) = 0
+openat(AT_FDCWD, "/var/tmp/aos-grub.gJQF2vFG/final/.tmpGjuYNJ/packages/usr/lib/grub/x86_64-efi/modinfo.sh", O_RDONLY|O_CLOEXEC) = 4
+openat(AT_FDCWD, "/var/tmp/aos-grub.gJQF2vFG/final/.tmpGjuYNJ/packages/usr/lib/grub/x86_64-efi/modinfo.sh", O_RDONLY|O_CLOEXEC) = 4
+openat(AT_FDCWD, "/var/tmp/aos-grub.gJQF2vFG/final/.tmpGjuYNJ/packages/usr/lib/grub/x86_64-efi/kernel.img", O_RDONLY) = 6
+openat(AT_FDCWD, "/var/tmp/aos-grub.gJQF2vFG/final/.tmpGjuYNJ/packages/usr/lib/grub/x86_64-efi/kernel.img", O_RDONLY) = 6
+openat(AT_FDCWD, "/var/tmp/aos-grub.gJQF2vFG/final/.tmpGjuYNJ/packages/usr/lib/grub/x86_64-efi/kernel.img", O_RDONLY) = 6
