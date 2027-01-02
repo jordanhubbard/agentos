@@ -48,7 +48,7 @@ pub(super) mod nix_kernel;
 mod nixos_root;
 mod placement;
 mod provision;
-pub use provision::keyboard_targets;
+pub use provision::{keyboard_targets, WrittenProfile};
 mod quorum;
 #[cfg(target_os = "linux")]
 mod receiver_series;

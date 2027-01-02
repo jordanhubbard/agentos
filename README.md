@@ -16,6 +16,8 @@ The Pi payload stays unexecuted on the emulated board.
 For [private SSH setup](docs/qualification/jan01/ssh-target-readback/), run
 `make GUEST_OS=none test-installer-ssh-targets` to monitor the first PC boot
 from the separate management VM and repeat both target checks.
+For option 5, use the [Pi UART control rehearsal](docs/qualification/jan01/ssh-control-readback/)
+only on an isolated test setup. Anyone with debug cable access can issue commands.
 
 The [v0.10.0 release notes](CHANGELOG.md#0100---2026-12-31) describe the
 current scope. Use the [qualification runbook](docs/qualification/runbook.md)

@@ -5778,29 +5778,29 @@ test-keyboard-menu:
 test-ssh-menu:
 	/usr/bin/timeout -k 15 1200 cargo test --locked --offline -p xtask --test keyboard_menu -- --ignored --exact ssh_installer --nocapture
 
-.PHONY: test-installer-fitted-loopback test-installer-ssh-targets
-test-installer-fitted-loopback test-installer-ssh-targets: export SSH_RECHECK_FIT := 1
+.PHONY: test-installer-fitted-loopback test-installer-ssh-targets test-installer-ssh-control-targets
+test-installer-fitted-loopback test-installer-ssh-targets test-installer-ssh-control-targets: export SSH_RECHECK_FIT := 1
 test-installer-ssh-targets: private override SSH_FITTED_TEST := fitted_targets
+test-installer-ssh-control-targets: private override SSH_FITTED_TEST := fitted_control_targets
 test-installer-fitted-loopback: private override SSH_FITTED_TEST := fitted_loopback
-test-installer-fitted-loopback test-installer-ssh-targets:
+test-installer-fitted-loopback test-installer-ssh-targets test-installer-ssh-control-targets:
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
-	@if test "$@" = test-installer-ssh-targets; then test -n "$$PI_READER"; fi
+	@if test "$@" != test-installer-fitted-loopback; then test -n "$$PI_READER"; fi
 	/usr/bin/timeout -k 10 3000 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::$(SSH_FITTED_TEST) --nocapture
 	@test -s "$$MGMT_RESULT/attached" && test -s "$$MGMT_RESULT/pi5b"
 	@grep -Fx -- "$$SSH_SETUP_SHA256  installer.raw" "$$MGMT_RESULT/SHA256SUMS"
-	@if test "$@" = test-installer-ssh-targets; then \
-	  $(MAKE) check-installer-ssh-targets; \
+	@if test "$@" != test-installer-fitted-loopback; then \
+	  $(MAKE) $(patsubst test-%,check-%,$@); \
 	fi
 
-.PHONY: check-installer-ssh-targets
-check-installer-ssh-targets:
+.PHONY: check-installer-ssh-targets check-installer-ssh-control-targets
+check-installer-ssh-targets: private override SSH_TARGET_REPLAY := diagnostic_targets_archive
+check-installer-ssh-control-targets: private override SSH_TARGET_REPLAY := control_targets_archive
+check-installer-ssh-targets check-installer-ssh-control-targets:
 	@test -n "$$MGMT_RESULT"
-	@jq -e '.passed and .same_inodes_checked and (.physical == false)' "$$MGMT_RESULT/result.json"
-	@jq -e '.root_pty and .menu_cancel and .revoked and .wrong_host_denied and .wrong_operator_denied' "$$MGMT_RESULT/access.json"
-	@jq -es '.[0].released and .[0].root_before_after and .[0].revoked_new_login and (.[0].manager == .[1].boot)' "$$MGMT_RESULT/observer.json" "$$MGMT_RESULT/access.json"
-	@jq -e 'length == 2' "$$MGMT_RESULT/frames.json"
-	@jq -e '.pc99.boots == ["desktop-port","desktop-usb"] and (.pi5b.payload_executed == false)' "$$MGMT_RESULT/targets.json"
-	@/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::stay::replay
+	@set -eu; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::stay::$(SSH_TARGET_REPLAY) >"$$log" || { cat "$$log"; exit 1; }; \
+	cat "$$log"; grep -Fx 'test usb_boot::stay::$(SSH_TARGET_REPLAY) ... ok' "$$log"
 
 .PHONY: test-installer-monitored check-installer-monitored
 test-installer-monitored: export SSH_RECHECK_FIT := 1

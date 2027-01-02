@@ -2,6 +2,7 @@
 //! Local keyboard only. No SSH, guest agent, or forwarded ports.
 use super::*;
 use serde_json::Value;
+use xtask::cmd_test::qualification::WrittenProfile;
 use xtask::media_transfer::{private_parent, transfer};
 #[path = "inventory.rs"]
 mod inventory;
@@ -299,7 +300,15 @@ fn written_targets() -> Result<()> {
         fs::create_dir(&keyboard)?;
         let boards = diagnostic_targets(sizes, &pc, &pi);
         let held = write_by_keyboard(&keyboard, scratch.path(), &setup, boards)?;
-        let targets = verify_written(out, &scratch, &held, sizes, &pc, &pi)?;
+        let targets = verify_written(
+            WrittenProfile::Diagnostic,
+            out,
+            &scratch,
+            &held,
+            sizes,
+            &pc,
+            &pi,
+        )?;
         drop(held);
         scratch.close()?;
         fs::write(
@@ -314,6 +323,7 @@ fn written_targets() -> Result<()> {
 }
 
 pub(super) fn verify_written(
+    profile: WrittenProfile,
     out: &Path,
     scratch: &tempfile::TempDir,
     held: &[File],
@@ -331,12 +341,7 @@ pub(super) fn verify_written(
         Ok(())
     };
     verify()?;
-    let targets = xtask::cmd_test::qualification::keyboard_targets(
-        out,
-        scratch,
-        Path::new(&env::var("PI_READER")?),
-        sizes,
-    )?;
+    let targets = profile.exercise(out, scratch, Path::new(&env::var("PI_READER")?), sizes)?;
     verify()?;
     Ok(targets)
 }

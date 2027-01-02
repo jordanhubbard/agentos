@@ -1495,42 +1495,87 @@ pub fn keyboard_targets(
     reader: &Path,
     sizes: (u64, u64),
 ) -> Result<Value> {
-    let run = Run {
-        root: repo_root()?,
-        dir: out.join("targets"),
-        start: Instant::now(),
-    };
-    fs::create_dir(&run.dir)?;
-    let dir = scratch.path().canonicalize()?;
-    ensure!(
-        !dir.to_string_lossy().contains(','),
-        "comma in QEMU drive path"
-    );
-    let pc = dir.join("pc99");
-    let pi = dir.join("pi5b");
-    for (file, bytes) in [(&pc, sizes.0), (&pi, sizes.1)] {
-        let meta = file.symlink_metadata()?;
-        ensure!(
-            meta.is_file() && meta.len() == bytes,
-            "unexpected keyboard disk"
-        );
+    WrittenProfile::Diagnostic.exercise(out, scratch, reader, sizes)
+}
+
+/// Selected by the calling scenario. Never infer UART authority from
+/// disk contents, the environment or an untrusted capture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WrittenProfile {
+    Diagnostic,
+    PiControl,
+}
+
+impl WrittenProfile {
+    fn pi(self) -> &'static PiPin {
+        match self {
+            Self::Diagnostic => &ADMISSION,
+            Self::PiControl => &PI_CONTROL,
+        }
     }
-    let bios = run.dir.join("virtboot.bin");
-    copy_reader(reader, &bios)?;
-    let (pc_id, pc_fat) = inspect_disk(&run, &pc, true, sizes.0)?;
-    let (pi_id, pi_fat) = inspect_disk(&run, &pi, false, sizes.1)?;
-    ensure!(
-        pc_fat == COMPACT_DESKTOP.fat && pi_fat == ADMISSION.fat,
-        "expected diagnostic keyboard pair"
-    );
-    let reader_hash = sha256_file(&bios)?;
-    pi_profile(&pi_fat, &reader_hash)?;
-    let boots = exercise_pc(&run, &pc, &pc_fat)?;
-    let payload = pi_readback(&run, &bios, &pi, &pi_fat)?;
-    Ok(json!({
-        "pc99":{"disk_id":pc_id,"fat_sha256":pc_fat,"boots":boots},
-        "pi5b":{"disk_id":pi_id,"fat_sha256":pi_fat,"reader_sha256":reader_hash,
-            "payload_sha256":payload,"payload_executed":false},
-        "physical":false
-    }))
+
+    pub fn check_report(self, report: &Value) -> Result<()> {
+        let pi = &report["pi5b"];
+        let pin = self.pi();
+        ensure!(
+            report["physical"] == false
+                && report["pc99"]["fat_sha256"] == COMPACT_DESKTOP.fat
+                && report["pc99"]["boots"] == json!(["desktop-port", "desktop-usb"])
+                && pi["fat_sha256"] == pin.fat
+                && pi["reader_sha256"] == pin.reader
+                && pi["payload_sha256"] == pin.payload
+                && pi["payload_executed"] == false,
+            "written targets disagree with selected profile"
+        );
+        Ok(())
+    }
+
+    pub fn exercise(
+        self,
+        out: &Path,
+        scratch: &tempfile::TempDir,
+        reader: &Path,
+        sizes: (u64, u64),
+    ) -> Result<Value> {
+        let run = Run {
+            root: repo_root()?,
+            dir: out.join("targets"),
+            start: Instant::now(),
+        };
+        fs::create_dir(&run.dir)?;
+        let dir = scratch.path().canonicalize()?;
+        ensure!(
+            !dir.to_string_lossy().contains(','),
+            "comma in QEMU drive path"
+        );
+        let pc = dir.join("pc99");
+        let pi = dir.join("pi5b");
+        for (file, bytes) in [(&pc, sizes.0), (&pi, sizes.1)] {
+            let meta = file.symlink_metadata()?;
+            ensure!(
+                meta.is_file() && meta.len() == bytes,
+                "unexpected written disk"
+            );
+        }
+        let bios = run.dir.join("virtboot.bin");
+        copy_reader(reader, &bios)?;
+        let (pc_id, pc_fat) = inspect_disk(&run, &pc, true, sizes.0)?;
+        let (pi_id, pi_fat) = inspect_disk(&run, &pi, false, sizes.1)?;
+        ensure!(
+            pc_fat == COMPACT_DESKTOP.fat && pi_fat == self.pi().fat,
+            "written FAT differs from selected profile"
+        );
+        let reader_hash = sha256_file(&bios)?;
+        pi_profile(&pi_fat, &reader_hash)?;
+        let boots = exercise_pc(&run, &pc, &pc_fat)?;
+        let payload = pi_readback(&run, &bios, &pi, &pi_fat)?;
+        let report = json!({
+            "pc99":{"disk_id":pc_id,"fat_sha256":pc_fat,"boots":boots},
+            "pi5b":{"disk_id":pi_id,"fat_sha256":pi_fat,"reader_sha256":reader_hash,
+                "payload_sha256":payload,"payload_executed":false},
+            "physical":false
+        });
+        self.check_report(&report)?;
+        Ok(report)
+    }
 }

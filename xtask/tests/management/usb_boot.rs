@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 use super::*;
+use xtask::cmd_test::qualification::WrittenProfile;
 #[path = "access.rs"]
 mod access;
 #[path = "dual_console.rs"]
@@ -161,7 +162,7 @@ enum UsbMode {
     FittedControl,
     Enrolled,
     FittedLoopback,
-    FittedTargets,
+    FittedTargets(WrittenProfile),
     MonitoredLoopback,
     MonitoredControl,
     NoCom,
@@ -170,6 +171,16 @@ enum UsbMode {
 }
 
 impl UsbMode {
+    fn control(&self) -> bool {
+        matches!(
+            self,
+            Self::PiControl
+                | Self::ExportControl
+                | Self::FittedControl
+                | Self::MonitoredControl
+                | Self::FittedTargets(WrittenProfile::PiControl)
+        )
+    }
     fn monitored(&self) -> bool {
         matches!(self, Self::MonitoredLoopback | Self::MonitoredControl)
     }
@@ -240,15 +251,9 @@ fn qualify_inner(
     let gateway = matches!(mode, UsbMode::Gateway);
     let monitored = mode.monitored();
     let combined = mode.combined();
-    let postflight = matches!(mode, UsbMode::FittedTargets);
+    let postflight = matches!(mode, UsbMode::FittedTargets(_));
     let stay = postflight || combined || matches!(mode, UsbMode::Stay);
-    let control = matches!(
-        mode,
-        UsbMode::PiControl
-            | UsbMode::ExportControl
-            | UsbMode::FittedControl
-            | UsbMode::MonitoredControl
-    );
+    let control = mode.control();
     if control {
         ensure!(
             scenario.is_none()
@@ -256,7 +261,7 @@ fn qualify_inner(
                     == matches!(mode, UsbMode::ExportControl),
             "Pi control export requires a dedicated private enrollment"
         );
-        if matches!(mode, UsbMode::FittedControl | UsbMode::MonitoredControl) {
+        if postflight || matches!(mode, UsbMode::FittedControl | UsbMode::MonitoredControl) {
             ensure!(env::var("SSH_RECHECK_FIT")? == "1");
         }
         ensure!(
@@ -462,6 +467,7 @@ fn qualify_inner(
         let menu = screen("Select a board")?;
         fs::write(out.join("menu"), &menu)?;
         let ready = start.elapsed().as_millis();
+        ensure!(menu_matches(&menu, control, pair), "unexpected setup menu");
         if !control {
             c.command("test ! -e /bin/aos-usb-progress")?;
         }
@@ -513,7 +519,6 @@ fn qualify_inner(
             fs::write(out.join("serial"), &serial)?;
             ensure!(serial.contains("AOS-SETUP"));
         }
-        ensure!(menu_matches(&menu, control, pair), "unexpected setup menu");
         let mut monitor = UnixStream::connect(image.join("monitor"))?;
         if enrolled || control {
             // Compare BOTH image declarations and attached disk sizes with
@@ -612,7 +617,7 @@ fn qualify_inner(
         .args(["-c", "SHA256SUMS"])
         .output()?)?;
     fs::copy(image.join("SHA256SUMS"), out.join("SHA256SUMS"))?;
-    if postflight {
+    if let UsbMode::FittedTargets(profile) = mode {
         use anyhow::Context;
         // Keep the original write descriptors open. Only expose the two
         // disk names to the shared target checks, never operator material.
@@ -621,6 +626,7 @@ fn qualify_inner(
             fs::hard_link(image.join(name), disks.path().join(name))?;
         }
         let targets = local::verify_written(
+            profile,
             out,
             &disks,
             &held,
@@ -1748,11 +1754,21 @@ fn enrolled_write() -> Result<()> {
 #[test]
 #[ignore = "pinned fitted SSH setup and both written targets without a COM port"]
 fn fitted_targets() -> Result<()> {
+    fitted_written(WrittenProfile::Diagnostic)
+}
+
+#[test]
+#[ignore = "private SSH setup with unauthenticated Pi UART control, QEMU only"]
+fn fitted_control_targets() -> Result<()> {
+    fitted_written(WrittenProfile::PiControl)
+}
+
+fn fitted_written(profile: WrittenProfile) -> Result<()> {
     ensure!(env::var("SSH_RECHECK_FIT")? == "1");
     report("MGMT_RESULT", |out| {
         qualify_inner(
             out,
-            UsbMode::FittedTargets,
+            UsbMode::FittedTargets(profile),
             None,
             false,
             reboot::LateStatus::Resume,
