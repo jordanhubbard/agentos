@@ -6299,13 +6299,20 @@ test-primary-inspection-replay:
 
 # Isolated direct-loader screen. Never replace a reviewed disk or its pins.
 .PHONY: arm-progress-images test-arm-progress-period arm-progress-half-images test-arm-progress-half
-arm-progress-images arm-progress-half-images:
+.PHONY: arm-progress-uart-images test-arm-progress-uart
+arm-progress-images: private override ARM_VARIANT := burst
+arm-progress-half-images: private override ARM_VARIANT := half
+arm-progress-uart-images: private override ARM_VARIANT := uart
+arm-progress-images: private override ARM_PIN := 34d9a6aabfd0218e89c2fa67b9d62858e48ba32704ea51320b802ddaa05aeecd
+arm-progress-half-images: private override ARM_PIN := f05f4c05c13b272250312fe086ec6643208cfaf9323cb5d61f3dd370b3bc285e
+arm-progress-uart-images: private override ARM_PIN := be52cc6e0a2c65dc4f896ff8ae8445d52f7febb7c1608422b360079c3bce59c4
+arm-progress-images arm-progress-half-images arm-progress-uart-images:
 	@set -eu; umask 077; : "$${ARM_INPUTS:?}" "$${ARM_PERIOD_OUT:?}"; \
 	mkdir -m700 "$$ARM_PERIOD_OUT"; root=$$(realpath "$$ARM_PERIOD_OUT"); \
 	cp "$$ARM_INPUTS/sdk.tar.gz" "$$root/"; \
 	head -1 boards/rpi5/inputs.sha256 >"$$root/sdk.sha256"; \
 	(cd "$$root"; sha256sum --strict -c sdk.sha256; tar xzf sdk.tar.gz); \
-	candidate=$(if $(filter arm-progress-half-images,$@),half,burst); \
+	candidate=$(ARM_VARIANT); \
 	for variant in stock $$candidate; do \
 	  out="$$root/$$variant"; \
 	  $(MAKE) -f boards/rpi5/admission.mk all SDK="$$root/microkit-sdk-2.3.1" OUT="$$out" TARGET=qemu_virt_aarch64; \
@@ -6315,6 +6322,11 @@ arm-progress-images arm-progress-half-images:
 	  if test "$$variant" = half; then \
 	    sed -i '/name="first" priority=/s/budget="2000" period="10000"/budget="1000" period="5000"/' "$$out/port.system"; \
 	    grep -F 'name="first" priority="103" id="1" budget="1000" period="5000"' "$$out/port.system"; \
+	  elif test "$$variant" = uart; then \
+	    sed -i -e '/name="serial_.*" priority=/s/budget="500" period="10000"/budget="250" period="5000"/' \
+	      -e '/name="controller" priority=/s/budget="1000" period="10000"/budget="500" period="5000"/' "$$out/port.system"; \
+	    test "$$(grep -c 'name="serial_.*" priority=.*budget="250" period="5000"' "$$out/port.system")" = 2; \
+	    grep -F 'name="controller" priority="97" budget="500" period="5000"' "$$out/port.system"; \
 	  elif test "$$variant" = burst; then \
 	    sed -i '/name="first" priority=/s/budget="2000" period="10000"/budget="5000" period="25000"/' "$$out/port.system"; \
 	    grep -F 'name="first" priority="103" id="1" budget="5000" period="25000"' "$$out/port.system"; fi; \
@@ -6324,7 +6336,7 @@ arm-progress-images arm-progress-half-images:
 	done; cd "$$root"; cmp stock/caps $$candidate/caps; \
 	for file in stock/*.elf; do cmp "$$file" "$$candidate/$${file#stock/}"; done; \
 	sha256sum stock/port.img $$candidate/port.img
-	printf '%s\n' '981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436  stock/port.img' '$(if $(filter arm-progress-half-images,$@),f05f4c05c13b272250312fe086ec6643208cfaf9323cb5d61f3dd370b3bc285e  half/port.img,34d9a6aabfd0218e89c2fa67b9d62858e48ba32704ea51320b802ddaa05aeecd  burst/port.img)' | (cd "$$ARM_PERIOD_OUT" && sha256sum --strict -c -)
+	printf '%s\n' '981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436  stock/port.img' '$(ARM_PIN)  $(ARM_VARIANT)/port.img' | (cd "$$ARM_PERIOD_OUT" && sha256sum --strict -c -)
 
 .PHONY: arm-progress-release-image test-arm-progress-release
 arm-progress-release-image:
@@ -6337,10 +6349,10 @@ arm-progress-release-image:
 	echo 'f6f9ab141bd618ed5fb34db2bb49cfc8e454f026dfde936b4aff93b630a4ab0a  port.img' | sha256sum --strict -c -
 
 .PHONY: collect-arm-progress-stores test-arm-fixed-manager
-test-arm-progress-period test-arm-progress-release test-arm-progress-half collect-arm-progress-stores test-arm-fixed-manager:
+test-arm-progress-period test-arm-progress-release test-arm-progress-half collect-arm-progress-stores test-arm-fixed-manager test-arm-progress-uart:
 	@set -eu; umask 077; : "$${ARM_PERIOD_OUT:?}" "$${MGMT_RESULT:?}"; \
 	mkdir -m700 "$$MGMT_RESULT"; root=$$(realpath "$$MGMT_RESULT"); \
-	case "$@" in *fixed-manager) a=set-a; b=set-b ;; *stores) a=stock; b=stores ;; *release) a=debug; b=release ;; *half) a=stock; b=half ;; *) a=stock; b=burst ;; esac; \
+	case "$@" in *uart) a=stock; b=uart ;; *fixed-manager) a=set-a; b=set-b ;; *stores) a=stock; b=stores ;; *release) a=debug; b=release ;; *half) a=stock; b=half ;; *) a=stock; b=burst ;; esac; \
 	export ARM_PERIOD_CANDIDATE=$$b; \
 	i=0; for profile in $$a $$b $$b $$a $$b $$a $$a $$b; do \
 	  i=$$((i+1)); name=$$i-$$profile; rc=0; \
