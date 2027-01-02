@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//! Narrow recovery evidence for a failed saved placement, before any restart.
+//! Narrow recovery evidence for a failed pair placement, before any restart.
 use super::*;
 use sha2::{Digest, Sha256};
 
 #[derive(Debug)]
-pub(crate) struct Short;
+pub(crate) enum Short {
+    Initial,
+    Saved,
+}
 impl std::fmt::Display for Short {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("short Arm progress during saved placement")
+        f.write_str(match self {
+            Self::Initial => "short Arm progress during pair placement",
+            Self::Saved => "short Arm progress during saved placement",
+        })
     }
 }
 
@@ -145,7 +151,7 @@ pub(crate) fn receipt(dir: &Path) -> Result<Value> {
     )
 }
 
-pub(super) fn pause<T>(dir: &Path, out: &Path, run: impl FnOnce() -> Result<T>) -> Result<T> {
+pub(crate) fn pause<T>(dir: &Path, out: &Path, run: impl FnOnce() -> Result<T>) -> Result<T> {
     use std::sync::atomic::{AtomicBool, Ordering};
     let done = AtomicBool::new(false);
     std::thread::scope(|scope| {
@@ -222,5 +228,133 @@ fn replay_short_fence() -> Result<()> {
     ensure!(inspect(root).is_err());
     fs::remove_file(next.join("arm-target.exit"))?;
     ensure!(inspect(root)?.0 == 3);
+    Ok(())
+}
+
+// A failed first installation has no previous boot to recover. Bind the
+// stopped exchange to the initial journal before reporting a diagnosis.
+fn install_refusal(dir: &Path) -> Result<Value> {
+    private(&dir.join("journal"))?;
+    private(dir)?;
+    for name in ["media", "pending-media"] {
+        ensure!(!entry_present(&dir.join(name))?, "conflicting {name}");
+    }
+    let evidence = receipt(dir)?;
+    let journal = inventory(dir)?;
+    let rows = journal.as_array().context("journal")?;
+    let pc = &evidence["pc"];
+    let arm = &evidence["refusal"];
+    let intent = |job: &str, manager: &Value, request: &Value| json!({"job":job,"manager":manager,"request":request,"version":1});
+    let pending = json!(history::pending_request("pc99-survivor"));
+    let expected = [
+        json!({"intent":intent("arm-progress",&arm["boot"],&arm["request"]), "unconfirmed":true}),
+        json!({"intent":intent("pc99-survivor",&pc["manager"],&pc["receipt"]["request"]),
+               "historical":true,"receipt":pc["receipt"]}),
+        json!({"intent":intent("pc99-survivor",&pc["manager"],&pending),"unconfirmed":true}),
+    ];
+    ensure!(
+        rows.len() == expected.len() && expected.iter().all(|row| rows.contains(row)),
+        "unexpected first admission journal"
+    );
+    Ok(
+        json!({"passed":false,"physical":false,"resumable":false,"fence_required":true,
+        "reason":"short-arm-progress","request":arm["request"],"manager":arm["boot"],
+        "before":evidence["counts"][2],"after":evidence["counts"][3],
+        "wire_sha256":evidence["wire_sha256"],"exits":evidence["exits"],
+        "pause_us":evidence["pause_us"]}),
+    )
+}
+
+pub(crate) fn record_install(dir: &Path) -> Result<()> {
+    let diagnosis = install_refusal(dir)?;
+    fs::write(
+        dir.join("install-refusal.json"),
+        serde_json::to_vec_pretty(&diagnosis)?,
+    )?;
+    eprintln!("Arm admission unconfirmed. Keep fenced. Preserve this directory and use a new state for a fresh install.");
+    Ok(())
+}
+
+fn verify_install(dir: &Path) -> Result<Value> {
+    private(dir)?;
+    let lock = File::open(dir)?;
+    lock.try_lock().context("pair already active")?;
+    // Release explicitly even on rejection. A concurrent fork can keep
+    // the open file description alive until the child execs.
+    let verdict = verify_locked(dir);
+    lock.unlock()?;
+    verdict
+}
+
+fn verify_locked(dir: &Path) -> Result<Value> {
+    require_inactive(dir)?;
+    ensure!(
+        data(dir, "result.json")? == json!({"passed":false,"error":Short::Initial.to_string()}),
+        "expected terminal short installation failure"
+    );
+    let diagnosis = install_refusal(dir)?;
+    ensure!(
+        diagnosis == data(dir, "install-refusal.json")?,
+        "diagnosis mismatch"
+    );
+    Ok(diagnosis)
+}
+
+#[test]
+#[ignore = "read a private terminal installation refusal"]
+fn inspect_install() -> Result<()> {
+    let dir = PathBuf::from(env::var("PAIR_STATE")?);
+    println!("INSTALL_REFUSAL {}", verify_install(&dir)?);
+    Ok(())
+}
+
+#[test]
+fn replay_first_refusal() -> Result<()> {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan02/first-arm-refusal/refused");
+    let scratch = tempfile::Builder::new()
+        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
+        .tempdir()?;
+    let root = scratch.path();
+    let journal = root.join("journal");
+    fs::DirBuilder::new().mode(0o700).create(&journal)?;
+    history::copy_records(&fixture, &journal)?;
+    for entry in fs::read_dir(&fixture)? {
+        let entry = entry?;
+        if entry.file_type()?.is_file() {
+            fs::copy(entry.path(), root.join(entry.file_name()))?;
+        }
+    }
+    let diagnosis = verify_install(root)?;
+    ensure!(diagnosis["resumable"] == false && diagnosis["fence_required"] == true);
+    ensure!(inspect(root).is_err() && inspect_for(root, true).is_err());
+    let lock = File::open(root)?;
+    lock.try_lock()?;
+    ensure!(verify_install(root).is_err());
+    lock.unlock()?;
+    for name in ["media", "pending-media", "session.json"] {
+        std::os::unix::fs::symlink("missing", root.join(name))?;
+        ensure!(verify_install(root).is_err());
+        fs::remove_file(root.join(name))?;
+    }
+    for name in [
+        "result.json",
+        "install-refusal.json",
+        "arm-target.exit",
+        "short.tx",
+        "arm-refusal.json",
+    ] {
+        let path = root.join(name);
+        let original = fs::read(&path)?;
+        fs::write(&path, b"{}")?;
+        ensure!(verify_install(root).is_err());
+        fs::write(&path, original)?;
+    }
+    verify_install(root)?;
+    fs::remove_file(journal.join(format!(
+        "{}.intent",
+        diagnosis["request"].as_str().context("request")?
+    )))?;
+    ensure!(verify_install(root).is_err());
     Ok(())
 }

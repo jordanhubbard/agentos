@@ -699,7 +699,7 @@ fn qualify_inner(
         fs::rename(image.join("pc99"), inputs.join("installed.raw"))?;
         fs::rename(image.join("arm-virt"), inputs.join("port.raw"))?;
         verify(&inputs, "before")?;
-        run_with_tcg(
+        let placement = run_with_tcg(
             repo,
             out,
             &inputs,
@@ -709,22 +709,41 @@ fn qualify_inner(
             Tcg::Default,
             late,
             |arm, vm| {
-                Ok(Some(installed_pc::run_pc(
-                    repo,
-                    out,
-                    &inputs,
-                    arm,
-                    vm,
-                    if inspect_first {
-                        installed_pc::Scenario::InspectFirstBoot
-                    } else {
-                        mode
-                    },
-                    setup_key.as_deref(),
-                    None,
-                )?))
+                let mut run = || {
+                    Ok(Some(installed_pc::run_pc(
+                        repo,
+                        out,
+                        &inputs,
+                        arm,
+                        vm,
+                        if inspect_first {
+                            installed_pc::Scenario::InspectFirstBoot
+                        } else {
+                            mode
+                        },
+                        setup_key.as_deref(),
+                        None,
+                    )?))
+                };
+                if late == reboot::LateStatus::Short {
+                    saved::progress::pause(&inputs, out, run)
+                } else {
+                    run()
+                }
             },
-        )?;
+        );
+        if persist
+            && placement
+                .as_ref()
+                .is_err_and(|err| err.is::<saved::progress::Short>())
+        {
+            saved::progress::record_install(out)?;
+        }
+        placement?;
+        ensure!(
+            late != reboot::LateStatus::Short,
+            "expected short admission"
+        );
         verify(&inputs, "after")?;
         if persist {
             // Move exactly the USB outputs and the target firmware. Never
@@ -2071,5 +2090,19 @@ fn consent_display() -> Result<()> {
             )?,
         )?;
         Ok(())
+    })
+}
+
+#[test]
+#[ignore = "pause Arm after the third reply during installation from received media"]
+fn short_install() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        qualify_inner(
+            out,
+            UsbMode::PersistMedia,
+            Some(installed_pc::Scenario::Journal),
+            false,
+            reboot::LateStatus::Short,
+        )
     })
 }

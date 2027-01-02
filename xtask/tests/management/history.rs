@@ -19,12 +19,21 @@ pub(super) fn kill_manager(manager: &mut Vm, out: &Path, stage: &str) -> Result<
     Ok(())
 }
 
+pub(super) fn pending_request(job: &str) -> String {
+    if job == "arm-progress" {
+        "a".repeat(32)
+    } else {
+        "b".repeat(32)
+    }
+}
+
 pub(super) fn submit(
     out: &Path,
     pool: &serde_json::Value,
     job: &str,
     manager: &str,
     id: &str,
+    first_attempt: impl FnOnce(&dyn Fn() -> Result<Output>) -> Result<Output>,
 ) -> Result<()> {
     let run = || -> Result<Output> {
         Ok(Command::new(env!("CARGO_BIN_EXE_agentos-place"))
@@ -35,7 +44,7 @@ pub(super) fn submit(
             .stdout(fs::OpenOptions::new().write(true).open("/dev/full")?)
             .output()?)
     };
-    let first = run()?;
+    let first = first_attempt(&run)?;
     ensure!(
         first.status.code() == Some(1)
             && String::from_utf8_lossy(&first.stderr)
@@ -55,11 +64,7 @@ pub(super) fn submit(
     println!("journaled {job} with stdout failure and duplicate rejected");
     // A fresh ID reaches the already claimed manager. It must never be
     // converted to a successful completion, even on a later process.
-    let pending = if job == "arm-progress" {
-        "a".repeat(32)
-    } else {
-        "b".repeat(32)
-    };
+    let pending = pending_request(job);
     for expected in ["admission unavailable", "request reservation unavailable"] {
         let refused = Command::new(env!("CARGO_BIN_EXE_agentos-place"))
             .arg(job)
@@ -157,11 +162,7 @@ fn offline_check(out: &Path, interrupted: Option<&serde_json::Value>) -> Result<
                 && String::from_utf8_lossy(&stale.stderr)
                     .contains("manager, request or job mismatch")
         );
-        let pending = if cmd == "arm-history" {
-            "a".repeat(32)
-        } else {
-            "b".repeat(32)
-        };
+        let pending = pending_request(job);
         let missing = query(boot, &pending)?;
         ensure!(
             missing.status.code() == Some(1)

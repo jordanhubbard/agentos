@@ -5370,6 +5370,20 @@ serve-qemu-pair boot-qemu-pair check-qemu-pair fence-qemu-pair recover-qemu-pair
 	  /usr/bin/timeout -k 10 "$$limit" cargo test --locked --offline -p xtask --test management -- --ignored --exact saved::$$scenario --nocapture >"$$log" 2>&1 || { cat "$$log"; exit 1; }; \
 	cat "$$log"; grep -qF "test saved::$$scenario ... ok" "$$log"
 
+.PHONY: inspect-qemu-install-refusal test-qemu-install-refusal
+inspect-qemu-install-refusal:
+	@set -eu; test -n "$$PAIR_STATE"; umask 077; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	/usr/bin/timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact saved::progress::inspect_install --nocapture >"$$log" 2>&1 || { cat "$$log" >&2; exit 1; }; \
+	grep -qF 'test saved::progress::inspect_install ... ok' "$$log"; \
+	grep '^INSTALL_REFUSAL ' "$$log" | cut -d' ' -f2- | jq -ce 'select(.passed == false and .resumable == false and .fence_required)'
+
+test-qemu-install-refusal: export AOS_LATE_TX := 1
+test-qemu-install-refusal:
+	@test -n "$$PAIR_STATE" && test ! -e "$$PAIR_STATE"
+	@umask 077; rc=0; MGMT_RESULT="$$PAIR_STATE" /usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::short_install --nocapture || rc=$$?; test "$$rc" = 101
+	@$(MAKE) -s GUEST_OS=none inspect-qemu-install-refusal
+	@jq -e '.pause_us >= 480000' "$$PAIR_STATE/install-refusal.json"
+
 .PHONY: install-qemu-pair install-qemu-pair-local install-qemu-pair-media
 install-qemu-pair install-qemu-pair-local install-qemu-pair-media:
 	@test -n "$$PAIR_STATE" && test ! -e "$$PAIR_STATE"

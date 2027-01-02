@@ -266,7 +266,12 @@ pub(super) fn placement(
         "stale manager boot",
     )?;
     let raw = if journal {
-        history::submit(out, &pool, "arm-progress", arm_boot, id)?;
+        history::submit(out, &pool, "arm-progress", arm_boot, id, |run| {
+            submit_arm(out, arm_boot, arm_pid, run, |request| {
+                ensure!(request == id);
+                inspect(&pool, arm_boot, request)
+            })
+        })?;
         ok(inspect(&pool, arm_boot, id)?)?
     } else if discard {
         let command = format!(
