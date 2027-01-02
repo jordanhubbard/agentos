@@ -1,0 +1,10 @@
+{
+  "after": 7652,
+  "before": 120,
+  "digest": "0ac7cfad488895f20e453b119532813268cb2f2e8f7e4c34d1852a31b0dc8309",
+  "elapsed_ns": 1010452802,
+  "manager": "e1c6977d-5b8a-47e8-8462-089bf023315c",
+  "passed": true,
+  "physical": false,
+  "profile": "release-uart"
+}

@@ -1,0 +1,10 @@
+#468 direct-loader diagnostic. A debug, B release, C release with only
+three UART PD periods halved at fixed shares. ABC CBA BCA ACB on inherited CPUs 16-23.
+One second delay for all (no release console). Twelve fresh KVM Linux
+managers and Arm virt targets. Stock 20% MCS, one vCPU, six frames,
+500 ms wait, 4096 fourth-count minimum, stop and lookup unchanged.
+Require distinct managers, exact image pins, launch records, full series.
+For C to advance require 4 successes, higher minimum fourth count and
+no higher maximum submission time than A. Also require no lower minimum
+and no higher maximum than B. Preserve all failures. No promotion based
+on this short screen. No claim for installed disks or physical UART.
