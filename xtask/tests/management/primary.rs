@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 use super::*;
 #[path = "primary/loss.rs"]
-mod loss;
+pub(super) mod loss;
 #[derive(Clone, Copy)]
 enum Loss<'a> {
     None,

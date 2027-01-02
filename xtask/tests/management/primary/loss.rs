@@ -6,7 +6,7 @@ use std::os::unix::fs::DirBuilderExt;
 
 const INTERRUPTED: &str = "cccccccccccccccccccccccccccccccc";
 
-pub(super) fn validate_cut(wire: &[u8], console: &[u8]) -> Result<()> {
+pub(crate) fn validate_cut(wire: &[u8], console: &[u8]) -> Result<()> {
     ensure!(
         console.ends_with(READY)
             && wire.starts_with(console)

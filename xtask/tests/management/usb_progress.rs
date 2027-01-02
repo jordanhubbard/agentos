@@ -40,10 +40,18 @@ fn verify(out: &Path, wire: &[u8]) -> Result<()> {
 #[test]
 #[ignore = "private fitted control installer and primary Arm release"]
 fn exercise() -> Result<()> {
-    exercise_mode(None)
+    exercise_mode(Mode::Direct)
 }
 
-fn exercise_mode(block_completion: Option<bool>) -> Result<()> {
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Direct,
+    Submit,
+    Interrupt,
+    ManagerLoss,
+}
+
+fn exercise_mode(mode: Mode) -> Result<()> {
     report("MGMT_RESULT", |out| {
         ensure!(env::var("SSH_RECHECK_FIT")? == "1");
         let tmp = tempfile::tempdir_in("/var/tmp")?;
@@ -111,14 +119,14 @@ fn exercise_mode(block_completion: Option<bool>) -> Result<()> {
             );
             println!("no command after {reason}");
         }
-        let placement = block_completion
-            .map(|_| placement::Session::new(out, &c))
+        let placement = (mode != Mode::Direct)
+            .then(|| placement::Session::new(out, &c))
             .transpose()?;
         let mut child = match &placement {
             Some(session) => session.submit()?,
             None => start(&c)?,
         };
-        let held = if block_completion == Some(true) {
+        let held = if mode == Mode::Interrupt {
             let dir = File::open(out.join("journal"))?;
             dir.try_lock()?;
             Some(dir)
@@ -127,8 +135,31 @@ fn exercise_mode(block_completion: Option<bool>) -> Result<()> {
         };
         reject("agentos-debug AOS-LAB", "console busy")?;
         reject(&request, "operator busy")?;
-        let mut arm=vm(Command::new("qemu-system-aarch64").current_dir(&target).args(
-            "-machine virt,virtualization=on,secure=off,highmem=off -cpu cortex-a57 -accel tcg -m 2G -smp 1 -nodefaults -display none -monitor none -chardev socket,id=uart,path=../probe,logfile=wire.tx -serial chardev:uart -bios boot.bin -drive if=none,id=media,format=raw,readonly=on,file=disk.raw -device virtio-blk-pci,drive=media".split_whitespace()),&out.join("arm.log"))?;
+        let mut cmd = Command::new("qemu-system-aarch64");
+        cmd.current_dir(&target).args(
+            "-machine virt,virtualization=on,secure=off,highmem=off -cpu cortex-a57 -accel tcg -m 2G -smp 1 -nodefaults -display none -chardev socket,id=uart,path=../probe,logfile=wire.tx -serial chardev:uart -bios boot.bin -drive if=none,id=media,format=raw,readonly=on,file=disk.raw -device virtio-blk-pci,drive=media".split_whitespace());
+        if mode == Mode::ManagerLoss {
+            let mut arm = vm_input(
+                cmd.args(["-S", "-monitor", "stdio"]),
+                &out.join("arm.log"),
+                Stdio::piped(),
+            )?;
+            let result = placement.as_ref().unwrap().cut(
+                &mut machine,
+                &mut arm,
+                &mut child,
+                &target.join("wire.tx"),
+            )?;
+            check(&image.join("installer.raw"), &setup)?;
+            check(
+                &target.join("disk.raw"),
+                primary::pin("qemu_virt_aarch64.raw"),
+            )?;
+            tmp.close()?;
+            fs::write(out.join("result.json"), serde_json::to_vec_pretty(&result)?)?;
+            return Ok(());
+        }
+        let mut arm = vm(cmd.args(["-monitor", "none"]), &out.join("arm.log"))?;
         let status = child.0.wait()?;
         let mut stderr = String::new();
         child.0.stderr.take().unwrap().read_to_string(&mut stderr)?;

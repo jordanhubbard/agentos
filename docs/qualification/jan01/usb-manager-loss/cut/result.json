@@ -1,0 +1,13 @@
+{
+  "automatic_fence": true,
+  "manager": "9cc1998d-b9ca-4075-91f1-32eac18d2a90",
+  "manager_pid": 3828578,
+  "passed": true,
+  "physical": false,
+  "pi_executed": false,
+  "reap_us": 42747,
+  "replies": 3,
+  "target_pid": 3848201,
+  "target_signal": 9,
+  "unconfirmed": true
+}
