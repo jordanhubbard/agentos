@@ -1,0 +1,9 @@
+Private Linux QEMU only. Pin both reviewed keyboard kits independently.
+Through the keyboard exercise cancel both choices with zero writes, confirm
+both and shut down. Keep both written regular files open. Require exact
+identity, lengths and hashes before and after PC and Pi checks. Verify
+both partition tables, FAT and profile before PC boot. Run both existing
+PC QEMU trials and read Pi agentos.img with the matching pinned Arm U-Boot
+on virt. Require refusal of cross-board execution, exact Pi length and
+digest. No Pi execution claim. No overall PASS before cleanup. Reject
+changed bytes, replacement, wrong firmware and failed downstream checks.

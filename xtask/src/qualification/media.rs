@@ -827,6 +827,37 @@ fn build_profile(run: &Run, profile: PcMedia, admit: bool, skip: bool) -> Result
 mod tests {
     use super::*;
     #[test]
+    fn keyboard_written_pc_disks() -> Result<()> {
+        use std::io::Read;
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../docs/qualification/jan01/keyboard-readback");
+        let scratch = tempfile::tempdir()?;
+        for profile in ["compact", "large"] {
+            let dir = root.join(profile);
+            let read = |name: &str| -> Result<Vec<u8>> {
+                let mut bytes = Vec::new();
+                flate2::read::GzDecoder::new(File::open(dir.join(name))?)
+                    .take(7 << 20)
+                    .read_to_end(&mut bytes)?;
+                ensure!(bytes.len() < 7 << 20);
+                Ok(bytes)
+            };
+            let serial = scratch.path().join(profile);
+            fs::write(&serial, read("desktop-port.serial.gz")?)?;
+            validate_serial(&serial, "desktop-port", None)?;
+            for name in ["desktop-port.ppm.gz", "desktop-usb.ppm.gz"] {
+                let mut pixels = read(name)?;
+                ensure!(marker(&pixels, 8, true)?);
+                // A single changed pixel inside the survivor pattern must fail.
+                let first = pixels.len() - 1920 * 1080 * 3;
+                pixels[first] ^= 1;
+                ensure!(!marker(&pixels, 8, true)?);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn recycle_requires_three_distinct_ordered_generations() {
         let mut lines = Vec::new();
         for g in 0..3 {
