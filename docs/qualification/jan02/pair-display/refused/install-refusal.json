@@ -1,0 +1,31 @@
+{
+  "after": 2544,
+  "before": 83,
+  "exits": [
+    {
+      "pid": 3332438,
+      "signal": 9
+    },
+    {
+      "pid": 3346509,
+      "signal": 9
+    },
+    {
+      "pid": 3324261,
+      "signal": 9
+    },
+    {
+      "pid": 3335751,
+      "signal": 9
+    }
+  ],
+  "fence_required": true,
+  "manager": "0063c0c3-f0e6-4f1b-8a2b-034afa958cba",
+  "passed": false,
+  "pause_us": null,
+  "physical": false,
+  "reason": "short-arm-progress",
+  "request": "139451ae37076e6225743166e90128b5",
+  "resumable": false,
+  "wire_sha256": "2fbd33ffd724f275d1f77943c646379e05f0a4675e3e701c15b0e48f5479ef6b"
+}

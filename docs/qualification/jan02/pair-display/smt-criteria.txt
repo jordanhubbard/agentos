@@ -1,0 +1,5 @@
+After one failed installation restricted to the single-thread cores
+(16-31), repeat once on the complementary 16 CPUs (0-15, eight cores
+with two threads each). Same profile, original thresholds, fresh directory,
+no policy change. Require both placements before and after cold boot.
+Stop on the first failure. No inference of causation or default change.

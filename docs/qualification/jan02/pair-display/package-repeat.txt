@@ -1,0 +1,1 @@
+Verified archive identity from a clean clone of the external source bundle using the same pinned setup and Arm firmware.

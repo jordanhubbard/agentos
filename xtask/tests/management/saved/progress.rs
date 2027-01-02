@@ -310,8 +310,19 @@ fn inspect_install() -> Result<()> {
 
 #[test]
 fn replay_first_refusal() -> Result<()> {
+    replay_install("first-arm-refusal", true)
+}
+
+#[test]
+fn replay_unpaused_install_refusal() -> Result<()> {
+    replay_install("pair-display", false)
+}
+
+fn replay_install(case: &str, injected: bool) -> Result<()> {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../docs/qualification/jan02/first-arm-refusal/refused");
+        .join("../docs/qualification/jan02")
+        .join(case)
+        .join("refused");
     let scratch = tempfile::Builder::new()
         .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
         .tempdir()?;
@@ -326,6 +337,13 @@ fn replay_first_refusal() -> Result<()> {
         }
     }
     let diagnosis = verify_install(root)?;
+    ensure!(diagnosis["pause_us"].is_null() == !injected);
+    if !injected {
+        ensure!(diagnosis["before"] == 83 && diagnosis["after"] == 2544);
+        fs::write(root.join("pause-us"), b"480000")?;
+        ensure!(verify_install(root).is_err());
+        fs::remove_file(root.join("pause-us"))?;
+    }
     ensure!(diagnosis["resumable"] == false && diagnosis["fence_required"] == true);
     ensure!(inspect(root).is_err() && inspect_for(root, true).is_err());
     let lock = File::open(root)?;
