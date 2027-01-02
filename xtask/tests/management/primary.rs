@@ -58,35 +58,10 @@ fn refused(mut bridge: Vm, log: &Path, why: &str) -> Result<()> {
 pub(super) fn verify_progress(out: &Path, frames: &[u8]) -> Result<()> {
     let record: serde_json::Value = serde_json::from_slice(&fs::read(out.join("placement.json"))?)?;
     let receipt = &record["receipt"];
-    let mut last = [0; 4];
-    for (i, r) in frames.chunks_exact(39).enumerate() {
-        let done = u8::from(i >= 4);
-        ensure!(
-            r[..6]
-                == [
-                    1,
-                    i as u8 + 1,
-                    4,
-                    u8::from((1..=3).contains(&i)),
-                    1 + done,
-                    done
-                ]
-                && r.iter().fold(0, |a, b| a ^ b) == 0,
-            "bad progress frame {i}"
-        );
-        let words: [u64; 4] = std::array::from_fn(|j| {
-            u64::from_le_bytes(r[6 + 8 * j..14 + 8 * j].try_into().unwrap())
-        });
-        ensure!(words[1] == 0 && words[3] == 0 && words[0] >= last[0] && words[2] >= last[2]);
-        match i {
-            0 => ensure!(words == [0; 4]),
-            2 => ensure!(receipt["before"] == words[0]),
-            3 => ensure!(receipt["after"] == words[0] && words[0] > last[0] && words[0] >= 4096),
-            4 | 5 => ensure!(receipt["stopped"] == json!(words)),
-            _ => {}
-        }
-        last = words;
-    }
+    let rows = arm_frames::decode(frames)?;
+    ensure!(receipt["before"] == rows[2][0]);
+    ensure!(receipt["after"] == rows[3][0] && rows[3][0] >= arm_frames::FLOOD_MIN);
+    ensure!(receipt["stopped"] == json!(rows[4]));
     Ok(())
 }
 
@@ -876,3 +851,21 @@ fn pc_receipt(p: &serde_json::Value, pc_tx: &[u8]) -> Result<()> {
 
 #[path = "primary/host.rs"]
 mod host;
+
+#[test]
+fn progress_frames_require_the_entire_exchange() -> Result<()> {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan01/arm-uart-period/live");
+    let good = base.join("1-stock");
+    let full = fs::read(good.join("control.tx"))?;
+    let short = fs::read(base.join("5-uart/control.tx"))?;
+    verify_progress(&good, &full)?;
+    short::counts(&short)?;
+    ensure!(short::counts(&full).is_err() && verify_progress(&good, &short).is_err());
+    for n in [0, 39, 5 * 39, 233, 235] {
+        let mut data = full.clone();
+        data.resize(n, 0);
+        ensure!(verify_progress(&good, &data).is_err(), "accepted {n} bytes");
+    }
+    Ok(())
+}

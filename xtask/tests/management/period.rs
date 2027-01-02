@@ -11,6 +11,7 @@ fn pin(profile: &str) -> Result<&'static str> {
             "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436"
         }
         "release" => "f6f9ab141bd618ed5fb34db2bb49cfc8e454f026dfde936b4aff93b630a4ab0a",
+        "uart" => "be52cc6e0a2c65dc4f896ff8ae8445d52f7febb7c1608422b360079c3bce59c4",
         "half" => "f05f4c05c13b272250312fe086ec6643208cfaf9323cb5d61f3dd370b3bc285e",
         "burst" => "34d9a6aabfd0218e89c2fa67b9d62858e48ba32704ea51320b802ddaa05aeecd",
         _ => anyhow::bail!("unknown Arm period"),
@@ -288,6 +289,7 @@ fn rejected(dir: &Path, profile: &str, id: &str, rc: &str, result: &Value) -> Re
 fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
     let profiles = match candidate {
         "burst" => ["stock", "burst"],
+        "uart" => ["stock", "uart"],
         "half" => ["stock", "half"],
         "set-b" => ["set-a", "set-b"],
         "stores" => ["stock", "stores"],
@@ -318,7 +320,7 @@ fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
         };
         let manager = row["manager"].as_str().context("manager")?;
         // Legacy burst/release captures predate the launch record.
-        if matches!(candidate, "half" | "stores" | "set-b")
+        if matches!(candidate, "uart" | "half" | "stores" | "set-b")
             || dir.join("launch.json").try_exists()?
         {
             let submission = read("arm-submission.json")?;
@@ -447,5 +449,27 @@ fn replay_half_period_launches() -> Result<()> {
     }
     fs::remove_file(path)?;
     ensure!(evaluate(root, "half").is_err());
+    Ok(())
+}
+
+#[test]
+fn replay_uart_period_launches() -> Result<()> {
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01/arm-uart-period");
+    let mut boots = std::collections::BTreeSet::new();
+    for (name, passed, counts, rc) in [
+        ("live", false, [4, 2], "2\n"),
+        ("repeat", true, [4, 4], "0\n"),
+    ] {
+        let base = root.join(name);
+        let report = evaluate(&base, "uart")?;
+        ensure!(report == serde_json::from_slice::<Value>(&fs::read(base.join("screen.json"))?)?);
+        ensure!(report["passed"] == passed && report["passes"] == json!(counts));
+        ensure!(fs::read_to_string(root.join(format!("{name}.rc")))? == rc);
+        for row in report["rows"].as_array().context("UART rows")? {
+            ensure!(boots.insert(row["manager"].as_str().context("manager")?.to_owned()));
+        }
+    }
+    ensure!(boots.len() == 16);
     Ok(())
 }

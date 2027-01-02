@@ -6,43 +6,9 @@ const ID: &str = "0123456789abcdef0123456789abcdef";
 const OTHER: &str = "0123456789abcdef0123456789abcdee";
 
 pub(super) fn counts(wire: &[u8]) -> Result<[u64; 6]> {
-    ensure!(wire.len() == 6 * 39);
-    let mut values = [0; 6];
-    let mut denied = 0;
-    for (i, r) in wire.chunks_exact(39).enumerate() {
-        let done = u8::from(i >= 4);
-        ensure!(
-            r[..6]
-                == [
-                    1,
-                    i as u8 + 1,
-                    4,
-                    u8::from((1..=3).contains(&i)),
-                    1 + done,
-                    done
-                ]
-                && r.iter().fold(0, |a, b| a ^ b) == 0
-        );
-        let words: Vec<u64> = r[6..38]
-            .chunks_exact(8)
-            .map(|w| u64::from_le_bytes(w.try_into().unwrap()))
-            .collect();
-        ensure!(
-            words[1] == 0
-                && words[3] == 0
-                && words[2] >= denied
-                && (i > 0 || words[2] == 0)
-                && (i < 5 || words[2] == denied)
-        );
-        values[i] = words[0];
-        denied = words[2];
-    }
+    let values = arm_frames::decode(wire)?.map(|row| row[0]);
     ensure!(
-        values[0] == 0
-            && values.windows(2).all(|w| w[0] <= w[1])
-            && values[2] < values[3]
-            && values[3] < 4096
-            && values[4] == values[5],
+        values[3] < arm_frames::FLOOD_MIN,
         "expected a short interval: {values:?}"
     );
     Ok(values)

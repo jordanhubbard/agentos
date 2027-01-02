@@ -3,6 +3,8 @@
 #![cfg(target_os = "linux")]
 #[path = "management/addressed.rs"]
 mod addressed;
+#[path = "management/arm_frames.rs"]
+mod arm_frames;
 #[path = "management/display.rs"]
 mod display;
 #[path = "management/history.rs"]
