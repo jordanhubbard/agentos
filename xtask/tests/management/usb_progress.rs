@@ -52,183 +52,211 @@ enum Mode {
 }
 
 fn exercise_mode(mode: Mode) -> Result<()> {
-    report("MGMT_RESULT", |out| {
-        ensure!(env::var("SSH_RECHECK_FIT")? == "1");
-        let tmp = tempfile::tempdir_in("/var/tmp")?;
-        let image = tmp.path().join("image");
-        let (setup, host) = stage_enrolled(tmp.path(), &image)?;
-        let target = image.join("arm");
-        fs::create_dir(&target)?;
-        let inputs = PathBuf::from(env::var("PRIMARY_OUT")?);
-        for (name, dest) in [
-            ("virtboot/u-boot.bin", "boot.bin"),
-            ("qemu_virt_aarch64.raw", "disk.raw"),
-        ] {
-            copy_input(&inputs.join(name), &target.join(dest), 96 << 20)?;
-            check(&target.join(dest), primary::pin(name))?;
-        }
-        let (c, mut cmd) = manager_vm(tmp.path(), &image, true, false)?;
-        let mut machine = vm(&mut cmd, &out.join("qemu.log"))?;
-        ensure!(menu_matches(
-            &wait_screen(&c, "Select a board")?,
-            true,
-            false
-        ));
-        let mut monitor = UnixStream::connect(image.join("monitor"))?;
-        load_adapter(&c)?;
-        let reject = |command: &str, reason: &str| -> Result<()> {
-            let reply = c.noninteractive(&c.key, command, &[])?;
-            ensure!(
-                matches!(reply.status.code(), Some(1 | 2))
-                    && reply.stdout.is_empty()
-                    && String::from_utf8_lossy(&reply.stderr).contains(reason),
-                "{reply:?}"
-            );
-            println!("refused {reason}");
-            Ok(())
-        };
-        let request = format!("aos-usb-progress --start {ID} AOS-LAB");
-        reject(
-            "aos-usb-progress --start invalid AOS-LAB",
-            "invalid Arm request ID",
+    report("MGMT_RESULT", |out| run(out, mode, None))
+}
+
+pub(crate) fn installed(out: &Path, disk: &Path, held: &File) -> Result<String> {
+    fs::create_dir(out)?;
+    run(out, Mode::Submit, Some((disk, held)))?;
+    let row: serde_json::Value = serde_json::from_slice(&fs::read(out.join("submitted.json"))?)?;
+    Ok(row["manager"]
+        .as_str()
+        .ok_or_else(|| anyhow::anyhow!("missing USB manager"))?
+        .to_owned())
+}
+
+fn run(out: &Path, mode: Mode, installed: Option<(&Path, &File)>) -> Result<()> {
+    ensure!(env::var("SSH_RECHECK_FIT")? == "1");
+    let tmp = tempfile::tempdir_in("/var/tmp")?;
+    let image = tmp.path().join("image");
+    let prefix = if installed.is_some() {
+        "USB_INSTALLER"
+    } else {
+        "INSTALLER"
+    };
+    let (setup, host) = stage_enrolled_from(tmp.path(), &image, prefix)?;
+    let target = image.join("arm");
+    fs::create_dir(&target)?;
+    let inputs = PathBuf::from(env::var("PRIMARY_OUT")?);
+    let firmware = "virtboot/u-boot.bin";
+    copy_input(&inputs.join(firmware), &target.join("boot.bin"), 96 << 20)?;
+    check(&target.join("boot.bin"), primary::pin(firmware))?;
+    let name = "qemu_virt_aarch64.raw";
+    let disk = target.join("disk.raw");
+    if let Some((path, held)) = installed {
+        // Same private filesystem. Never fall back to a release copy.
+        fs::hard_link(path, &disk)?;
+        installed_arm::verify(held, &disk, primary::pin(name))?;
+        fs::write(
+            out.join("identity.json"),
+            serde_json::to_vec(&installed_arm::identity(&disk)?)?,
         )?;
-        reject(
-            &format!("aos-usb-progress --start {ID} wrong"),
-            "unexpected USB identity",
-        )?;
-        for (input, reason) in [
-            ("\r\nAOS-PORT-1\r\n", "missing hash marker"),
-            ("AOS hash refused", "payload refused"),
-            (
-                "\r\nAOS payload matched\r\n\r\nAOS payload matched\r\n",
-                "duplicate hash marker",
-            ),
-        ] {
-            let mut fake = UnixStream::connect(image.join("probe"))?;
-            let mut child = start(&c)?;
-            fake.write_all(input.as_bytes())?;
-            let mut err = String::new();
-            child.0.stderr.take().unwrap().read_to_string(&mut err)?;
-            ensure!(
-                child.0.wait()?.code() == Some(1) && err.contains(reason),
-                "{err}"
-            );
-            fake.set_nonblocking(true)?;
-            ensure!(
-                matches!(fake.read(&mut [0;1]),Err(e) if e.kind()==std::io::ErrorKind::WouldBlock)
-            );
-            println!("no command after {reason}");
-        }
-        let placement = (mode != Mode::Direct)
-            .then(|| placement::Session::new(out, &c))
-            .transpose()?;
-        let mut child = match &placement {
-            Some(session) => session.submit()?,
-            None => start(&c)?,
-        };
-        let held = if mode == Mode::Interrupt {
-            let dir = File::open(out.join("journal"))?;
-            dir.try_lock()?;
-            Some(dir)
-        } else {
-            None
-        };
-        reject("agentos-debug AOS-LAB", "console busy")?;
-        reject(&request, "operator busy")?;
-        let mut cmd = Command::new("qemu-system-aarch64");
-        cmd.current_dir(&target).args(
+    } else {
+        copy_input(&inputs.join(name), &disk, 96 << 20)?;
+        check(&disk, primary::pin(name))?;
+    }
+    let (c, mut cmd) = manager_vm(tmp.path(), &image, true, false)?;
+    let mut machine = vm(&mut cmd, &out.join("qemu.log"))?;
+    ensure!(menu_matches(
+        &wait_screen(&c, "Select a board")?,
+        true,
+        false
+    ));
+    let mut monitor = UnixStream::connect(image.join("monitor"))?;
+    load_adapter(&c)?;
+    let reject = |command: &str, reason: &str| -> Result<()> {
+        let reply = c.noninteractive(&c.key, command, &[])?;
+        ensure!(
+            matches!(reply.status.code(), Some(1 | 2))
+                && reply.stdout.is_empty()
+                && String::from_utf8_lossy(&reply.stderr).contains(reason),
+            "{reply:?}"
+        );
+        println!("refused {reason}");
+        Ok(())
+    };
+    let request = format!("aos-usb-progress --start {ID} AOS-LAB");
+    reject(
+        "aos-usb-progress --start invalid AOS-LAB",
+        "invalid Arm request ID",
+    )?;
+    reject(
+        &format!("aos-usb-progress --start {ID} wrong"),
+        "unexpected USB identity",
+    )?;
+    for (input, reason) in [
+        ("\r\nAOS-PORT-1\r\n", "missing hash marker"),
+        ("AOS hash refused", "payload refused"),
+        (
+            "\r\nAOS payload matched\r\n\r\nAOS payload matched\r\n",
+            "duplicate hash marker",
+        ),
+    ] {
+        let mut fake = UnixStream::connect(image.join("probe"))?;
+        let mut child = start(&c)?;
+        fake.write_all(input.as_bytes())?;
+        let mut err = String::new();
+        child.0.stderr.take().unwrap().read_to_string(&mut err)?;
+        ensure!(
+            child.0.wait()?.code() == Some(1) && err.contains(reason),
+            "{err}"
+        );
+        fake.set_nonblocking(true)?;
+        ensure!(matches!(fake.read(&mut [0;1]),Err(e) if e.kind()==std::io::ErrorKind::WouldBlock));
+        println!("no command after {reason}");
+    }
+    let placement = (mode != Mode::Direct)
+        .then(|| placement::Session::new(out, &c))
+        .transpose()?;
+    let mut child = match &placement {
+        Some(session) => session.submit()?,
+        None => start(&c)?,
+    };
+    let held = if mode == Mode::Interrupt {
+        let dir = File::open(out.join("journal"))?;
+        dir.try_lock()?;
+        Some(dir)
+    } else {
+        None
+    };
+    reject("agentos-debug AOS-LAB", "console busy")?;
+    reject(&request, "operator busy")?;
+    let mut cmd = Command::new("qemu-system-aarch64");
+    cmd.current_dir(&target).args(
             "-machine virt,virtualization=on,secure=off,highmem=off -cpu cortex-a57 -accel tcg -m 2G -smp 1 -nodefaults -display none -chardev socket,id=uart,path=../probe,logfile=wire.tx -serial chardev:uart -bios boot.bin -drive if=none,id=media,format=raw,readonly=on,file=disk.raw -device virtio-blk-pci,drive=media".split_whitespace());
-        if mode == Mode::ManagerLoss {
-            let mut arm = vm_input(
-                cmd.args(["-S", "-monitor", "stdio"]),
-                &out.join("arm.log"),
-                Stdio::piped(),
-            )?;
-            let result = placement.as_ref().unwrap().cut(
-                &mut machine,
-                &mut arm,
-                &mut child,
-                &target.join("wire.tx"),
-            )?;
-            check(&image.join("installer.raw"), &setup)?;
-            check(
-                &target.join("disk.raw"),
-                primary::pin("qemu_virt_aarch64.raw"),
-            )?;
-            tmp.close()?;
-            fs::write(out.join("result.json"), serde_json::to_vec_pretty(&result)?)?;
-            return Ok(());
-        }
-        let mut arm = vm(cmd.args(["-monitor", "none"]), &out.join("arm.log"))?;
-        let status = child.0.wait()?;
-        let mut stderr = String::new();
-        child.0.stderr.take().unwrap().read_to_string(&mut stderr)?;
-        fs::copy(target.join("wire.tx"), out.join("wire.tx"))?;
-        let mut data = Vec::new();
-        child.0.stdout.take().unwrap().read_to_end(&mut data)?;
-        if let Some(session) = &placement {
-            if held.is_some() {
-                ensure!(
-                    status.code() == Some(1)
-                        && data.is_empty()
-                        && stderr.contains("journal completion unconfirmed")
-                        && stderr.contains("journal writer unavailable"),
-                    "{status} {stderr}"
-                );
-                fs::write(out.join("interruption.txt"), &stderr)?;
-            } else {
-                ensure!(status.success(), "{status} {stderr}");
-            }
-            drop(held);
-            data = session.reconcile(&data)?;
+    if mode == Mode::ManagerLoss {
+        let mut arm = vm_input(
+            cmd.args(["-S", "-monitor", "stdio"]),
+            &out.join("arm.log"),
+            Stdio::piped(),
+        )?;
+        let result = placement.as_ref().unwrap().cut(
+            &mut machine,
+            &mut arm,
+            &mut child,
+            &target.join("wire.tx"),
+        )?;
+        check(&image.join("installer.raw"), &setup)?;
+        check(
+            &target.join("disk.raw"),
+            primary::pin("qemu_virt_aarch64.raw"),
+        )?;
+        tmp.close()?;
+        fs::write(out.join("result.json"), serde_json::to_vec_pretty(&result)?)?;
+        return Ok(());
+    }
+    let mut arm = vm(cmd.args(["-monitor", "none"]), &out.join("arm.log"))?;
+    let status = child.0.wait()?;
+    let mut stderr = String::new();
+    child.0.stderr.take().unwrap().read_to_string(&mut stderr)?;
+    fs::copy(target.join("wire.tx"), out.join("wire.tx"))?;
+    let mut data = Vec::new();
+    child.0.stdout.take().unwrap().read_to_end(&mut data)?;
+    if let Some(session) = &placement {
+        if held.is_some() {
+            ensure!(
+                status.code() == Some(1)
+                    && data.is_empty()
+                    && stderr.contains("journal completion unconfirmed")
+                    && stderr.contains("journal writer unavailable"),
+                "{status} {stderr}"
+            );
+            fs::write(out.join("interruption.txt"), &stderr)?;
         } else {
             ensure!(status.success(), "{status} {stderr}");
         }
-        let receipt: serde_json::Value = serde_json::from_slice(&data)?;
-        let lookup = placement
-            .as_ref()
-            .map(|s| s.lookup())
-            .unwrap_or_else(|| ID.into());
-        ensure!(
-            receipt["request"] == lookup
-                && receipt["retired"] == 1
-                && receipt["epoch"] == 2
-                && receipt["seq"] == 6
-        );
-        fs::write(
-            out.join("placement.json"),
-            serde_json::to_vec_pretty(&json!({"receipt":receipt}))?,
-        )?;
-        let wire = fs::read(out.join("wire.tx"))?;
-        verify(out, &wire)?;
-        let inspected = c.command(&format!("aos-usb-progress --inspect {lookup}"))?;
-        if placement.is_some() {
-            ensure!(serde_json::from_str::<serde_json::Value>(&inspected)? == receipt);
-        } else {
-            ensure!(inspected.as_bytes() == data);
-        }
-        reject(
-            "aos-usb-progress --inspect aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "Arm claim unconfirmed",
-        )?;
-        reject(&request, "progress admission unavailable")?;
-        ensure!(arm.0.try_wait()?.is_none() && fs::read(target.join("wire.tx"))? == wire);
-        arm.0.kill()?;
-        arm.0.wait()?;
-        poweroff(&mut machine, &mut monitor)?;
-        if let Some(session) = placement {
-            session.offline(&receipt)?;
-        }
-        check(&image.join("installer.raw"), &setup)?;
-        tmp.close()?;
-        fs::write(
-            out.join("result.json"),
-            serde_json::to_vec_pretty(
-                &json!({"passed":true,"physical":false,"pi_executed":false,"host_pub_sha256":host,"installer_sha256":setup,"replies":6,"request":ID}),
-            )?,
-        )?;
-        Ok(())
-    })
+        drop(held);
+        data = session.reconcile(&data)?;
+    } else {
+        ensure!(status.success(), "{status} {stderr}");
+    }
+    let receipt: serde_json::Value = serde_json::from_slice(&data)?;
+    let lookup = placement
+        .as_ref()
+        .map(|s| s.lookup())
+        .unwrap_or_else(|| ID.into());
+    ensure!(
+        receipt["request"] == lookup
+            && receipt["retired"] == 1
+            && receipt["epoch"] == 2
+            && receipt["seq"] == 6
+    );
+    fs::write(
+        out.join("placement.json"),
+        serde_json::to_vec_pretty(&json!({"receipt":receipt}))?,
+    )?;
+    let wire = fs::read(out.join("wire.tx"))?;
+    verify(out, &wire)?;
+    let inspected = c.command(&format!("aos-usb-progress --inspect {lookup}"))?;
+    if placement.is_some() {
+        ensure!(serde_json::from_str::<serde_json::Value>(&inspected)? == receipt);
+    } else {
+        ensure!(inspected.as_bytes() == data);
+    }
+    reject(
+        "aos-usb-progress --inspect aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "Arm claim unconfirmed",
+    )?;
+    reject(&request, "progress admission unavailable")?;
+    ensure!(arm.0.try_wait()?.is_none() && fs::read(target.join("wire.tx"))? == wire);
+    arm.0.kill()?;
+    arm.0.wait()?;
+    poweroff(&mut machine, &mut monitor)?;
+    if let Some(session) = placement {
+        session.offline(&receipt)?;
+    }
+    if let Some((_, held)) = installed {
+        installed_arm::verify(held, &disk, primary::pin(name))?;
+    }
+    check(&image.join("installer.raw"), &setup)?;
+    tmp.close()?;
+    fs::write(
+        out.join("result.json"),
+        serde_json::to_vec_pretty(
+            &json!({"passed":true,"physical":false,"pi_executed":false,"host_pub_sha256":host,"installer_sha256":setup,"replies":6,"request":ID}),
+        )?,
+    )?;
+    Ok(())
 }
 
 // Drive only the first STATUS on a separate setup boot. Never present

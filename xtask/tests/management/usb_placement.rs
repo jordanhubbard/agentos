@@ -216,8 +216,12 @@ fn replay() -> Result<()> {
     let base =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01/usb-placement");
     let mut lookups = std::collections::BTreeSet::new();
-    for run in ["before", "normal", "loss"] {
-        let source = base.join(run);
+    for run in ["before", "normal", "loss", "installed"] {
+        let source = if run == "installed" {
+            base.with_file_name("installed-usb-pair").join("live/usb")
+        } else {
+            base.join(run)
+        };
         let tmp = tempfile::tempdir()?;
         let out = tmp.path();
         let journal = out.join("journal");
@@ -258,7 +262,7 @@ fn replay() -> Result<()> {
             result
                 == json!({"job":"usb-reconcile","manager":session.boot,"request":ID,"serial":"AOS-LAB","members":2,"receipt":row["receipt"]})
         );
-        if run == "normal" {
+        if matches!(run, "normal" | "installed") {
             let mut sent = read("submitted.json")?;
             ensure!(sent["job"] == "usb-progress");
             sent["job"] = json!("usb-reconcile");
