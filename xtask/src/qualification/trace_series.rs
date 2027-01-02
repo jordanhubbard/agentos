@@ -1063,6 +1063,8 @@ const SERIAL32_IMAGE: &str = "e90012883fd2a127f9c4954e9d94ce88b8246ddc061a029eac
 const SERIAL32_RX: &str = "7a9a12a081a9432d4f1d582f8b397f8f51a9437cafbd243c5adfac0626cb5589";
 const SERIAL17_IMAGE: &str = "6b77bbe932051a0e10d9ac09daea56431140b9d7877231ae6349be7a75e87e38";
 const SERIAL17_RX: &str = "0eacf0352e3b8ab95843fdb54e86e0e9d4e80ba0ced896a70071bb33e7e633a0";
+const FIFO28_IMAGE: &str = "71ca9532a40662d874a77c6d226cb5d765c68524c93de48538df01f13179ef52";
+const FIFO28_RX: &str = "7f3dab613f967da92d752b06d7c90354dc8ecf4904259be9bd05d599795aa6dc";
 const FIFOHALF_IMAGE: &str = "141c4711c0ba58dec89c408c5cc2446324482e8aaf25fba1995496f040077ede";
 const FIFOHALF_RX: &str = "40c911efc5f09d91d8efdffec916a28b10ed493568e021154671721cb209d027";
 const FIFO25_IMAGE: &str = "21b17be187dcb4a8f3810436242b6efbcdbb21bf57d7e50c7efd85ac98bd4d96";
@@ -1212,6 +1214,7 @@ const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
     ("serial32", "rx", SERIAL32_RX),
     ("serial17", "rx", SERIAL17_RX),
     ("fifohalf", "rx", FIFOHALF_RX),
+    ("fifo28", "rx", FIFO28_RX),
     ("fifo25", "rx", FIFO25_RX),
     ("fifo32", "rx", FIFO32_RX),
     ("all25", "rx", ALL25_RX),
@@ -1254,6 +1257,7 @@ const PRIVATE_SCHEDULES: &[(&str, &str, &str)] = &[
     ("serial32", "serial32", SERIAL32_IMAGE),
     ("serial17", "serial17", SERIAL17_IMAGE),
     ("fifohalf", "fifohalf", FIFOHALF_IMAGE),
+    ("fifo28", "fifo28", FIFO28_IMAGE),
     ("fifo25", "fifo25", FIFO25_IMAGE),
     ("fifo32", "fifo32", FIFO32_IMAGE),
     ("all25", "all25", ALL25_IMAGE),
@@ -1753,7 +1757,7 @@ mod register_fields;
 
 #[cfg(test)]
 pub(super) fn period_dir(suite: &str) -> PathBuf {
-    let day = if matches!(suite, "rq20" | "fifo25" | "fifo32" | "fifohalf") {
+    let day = if matches!(suite, "rq20" | "fifo25" | "fifo32" | "fifohalf" | "fifo28") {
         "jan02"
     } else if matches!(
         suite,
