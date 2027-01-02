@@ -126,7 +126,8 @@ const MID_RUNS: [&str; 8] = [
 ];
 
 use crate::cmd_test::qualification::trace_series::{
-    ALL25_IMAGE, ALL25_RX, MIDFIFO_IMAGE, MIDFIFO_RX, SERIAL17_IMAGE, SERIAL17_RX,
+    ALL25_IMAGE, ALL25_RX, MIDFIFO_IMAGE, MIDFIFO_RX, SERIAL17_IMAGE, SERIAL17_RX, SERIAL32_IMAGE,
+    SERIAL32_RX,
 };
 const FIFO_SERVICE: &str = "a724e2b898e3a693507882e52936251edaacd9ae7ab18a38186fc5757949fc07";
 const MIDFIFO_RUNS: [&str; 8] = [
@@ -135,6 +136,16 @@ const MIDFIFO_RUNS: [&str; 8] = [
     "mid-2",
     "midfifo-2",
     "midfifo-3",
+    "mid-3",
+    "rx",
+    "restored",
+];
+const SERIAL32_RUNS: [&str; 8] = [
+    "serial32-1",
+    "mid-1",
+    "mid-2",
+    "serial32-2",
+    "serial32-3",
     "mid-3",
     "rx",
     "restored",
@@ -169,6 +180,7 @@ fn check_rotation(root: &Path, order: [&str; 8], rx_image: &str) -> Result<()> {
             "rx" if order == MIDFIFO_RUNS => (rx_image, (rx.0, rx.1, FIFO_SERVICE)),
             "rx" => (rx_image, rx),
             _ if name.starts_with("midfifo-") => (MIDFIFO_IMAGE, (TIMED.0, TIMED.1, FIFO_SERVICE)),
+            _ if name.starts_with("serial32-") => (SERIAL32_IMAGE, TIMED),
             _ if name.starts_with("serial17-") => (SERIAL17_IMAGE, TIMED),
             _ if name.starts_with("all25-") => (ALL25_IMAGE, TIMED),
             "restored" => (STOCK, UNTREATED),
@@ -299,6 +311,18 @@ fn all25_rotation() -> Result<()> {
 }
 
 #[test]
+#[ignore = "requires serial32 rotation"]
+fn serial32_rotation() -> Result<()> {
+    compare_mid(
+        "serial32",
+        SERIAL32_RUNS,
+        SERIAL32_IMAGE,
+        SERIAL32_RX,
+        "SERIAL32_SCREEN",
+    )
+}
+
+#[test]
 #[ignore = "requires serial17 rotation"]
 fn serial17_rotation() -> Result<()> {
     compare_mid(
@@ -330,15 +354,19 @@ fn compare_mid(profile: &str, order: [&str; 8], image: &str, rx: &str, gate: &st
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01/trace-frame-mid");
     mid_builds(&prior)?;
     remember_rotation(&prior, &MID_RUNS, &mut seen)?;
-    if matches!(profile, "serial17" | "midfifo") {
-        let earlier = prior.with_file_name("trace-all25");
-        check_rotation(&earlier, ALL25_RUNS, ALL25_RX)?;
-        remember_rotation(&earlier, &ALL25_RUNS, &mut seen)?;
-    }
-    if profile == "midfifo" {
-        let earlier = prior.with_file_name("trace-serial17");
-        check_rotation(&earlier, SERIAL17_RUNS, SERIAL17_RX)?;
-        remember_rotation(&earlier, &SERIAL17_RUNS, &mut seen)?;
+    // Reject reuse of timings from every earlier mid-control rotation.
+    for (name, runs, rx_image) in [
+        ("all25", ALL25_RUNS, ALL25_RX),
+        ("serial17", SERIAL17_RUNS, SERIAL17_RX),
+        ("midfifo", MIDFIFO_RUNS, MIDFIFO_RX),
+        ("serial32", SERIAL32_RUNS, SERIAL32_RX),
+    ] {
+        if profile == name {
+            break;
+        }
+        let earlier = prior.with_file_name(format!("trace-{name}"));
+        check_rotation(&earlier, runs, rx_image)?;
+        remember_rotation(&earlier, &runs, &mut seen)?;
     }
     let [control, candidate] = screen_captures(
         &root,
@@ -364,6 +392,17 @@ fn compare_mid(profile: &str, order: [&str; 8], image: &str, rx: &str, gate: &st
                 "ms25":crossings(&plain,&traced,1_562_500)?
             })
         );
+        if profile == "serial32" {
+            println!(
+                "IPC_32MS {name} {}",
+                json!(crossings(&plain, &traced, 2_000_000)?)
+            );
+            let (a, b) = crate::cmd_test::timing_rows(serial, "batch-ticks ")?;
+            println!(
+                "BATCH_BANDS {name} {}",
+                json!({"plain":period_bands(&a)?,"traced":period_bands(&b)?})
+            );
+        }
         println!("PENDING_WINDOWS {name} {}", pending_windows(&ticks)?);
     }
     println!("{gate} {}", json!({"frame25": control,(profile):candidate}));
@@ -373,6 +412,41 @@ fn compare_mid(profile: &str, order: [&str; 8], image: &str, rx: &str, gate: &st
             "{profile} passed {candidate}/3 full cost checks"
         );
     }
+    Ok(())
+}
+
+// Describe concentration near the first two multiples of the two endpoint
+// periods. Elapsed time proximity cannot identify a kernel refill event.
+fn period_bands(values: &[u32]) -> Result<Value> {
+    ensure!(values.len() == 100);
+    let mut ticks = values.to_vec();
+    ticks.sort_unstable();
+    let counts = [25u32, 32, 50, 64].map(|ms| {
+        ticks
+            .iter()
+            .filter(|&&t| t.abs_diff(ms * 62_500) <= 62_500)
+            .count()
+    });
+    Ok(json!({"within_one_ms":counts,"median_ticks":[ticks[49],ticks[50]]}))
+}
+
+#[test]
+fn period_band_edges() -> Result<()> {
+    let mut ticks = [1; 100];
+    for (i, ms) in [25u32, 32, 50, 64].into_iter().enumerate() {
+        let center = ms * 62_500;
+        ticks[i * 5..i * 5 + 5].copy_from_slice(&[
+            center - 62_501,
+            center - 62_500,
+            center,
+            center + 62_500,
+            center + 62_501,
+        ]);
+    }
+    ensure!(period_bands(&ticks)?["within_one_ms"] == json!([3, 3, 3, 3]));
+    ensure!(period_bands(&ticks[..99]).is_err());
+    let descending: Vec<u32> = (1..=100).rev().collect();
+    ensure!(period_bands(&descending)?["median_ticks"] == json!([50, 51]));
     Ok(())
 }
 
@@ -412,22 +486,57 @@ fn collector_period_and_order() -> Result<()> {
 }
 
 #[test]
-fn serial17_requires_exact_reservations() -> Result<()> {
-    let root =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01/trace-serial17");
-    check_rotation(&root, SERIAL17_RUNS, SERIAL17_RX)?;
-    let raw = read_receipt(&root.join("paired"), "serial17-1", 0)?;
-    let serial = framed_serial(&raw)?;
-    check_pilot_schedule(serial, "serial17")?;
-    ensure!(check_pilot_schedule(serial, "frame25").is_err());
-    for wrong in [
-        "1000/25000 680/17001 2000/50000",
-        "1000/25000 681/17000 2000/50000",
-        "680/17000 1000/25000 2000/50000",
-        "1000/25000 680/17000 1000/25000",
+fn serial_trials_require_exact_reservations() -> Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01");
+    for (name, runs, rx, budget, period, other) in [
+        (
+            "serial17",
+            SERIAL17_RUNS,
+            SERIAL17_RX,
+            680,
+            17000,
+            "serial32",
+        ),
+        (
+            "serial32",
+            SERIAL32_RUNS,
+            SERIAL32_RX,
+            1280,
+            32000,
+            "serial17",
+        ),
     ] {
-        let changed = serial.replace("1000/25000 680/17000 2000/50000", wrong);
-        ensure!(changed != serial && check_pilot_schedule(&changed, "serial17").is_err());
+        let dir = root.join(format!("trace-{name}"));
+        check_rotation(&dir, runs, rx)?;
+        let expected = format!("1000/25000 {budget}/{period} 2000/50000");
+        for run in [runs[0], "rx"] {
+            let raw = read_receipt(&dir.join("paired"), run, 0)?;
+            let serial = if run == "rx" {
+                rx_serial(&raw)?
+            } else {
+                framed_serial(&raw)?
+            };
+            let verify = |text: &str, profile: &str| {
+                if run == "rx" {
+                    check_rx_schedule(text, profile)
+                } else {
+                    check_pilot_schedule(text, profile)
+                }
+            };
+            verify(serial, name)?;
+            for invalid in ["frame25", other, "stock"] {
+                ensure!(verify(serial, invalid).is_err());
+            }
+            for wrong in [
+                format!("1000/25000 {budget}/{} 2000/50000", period + 1),
+                format!("1000/25000 {}/{period} 2000/50000", budget + 1),
+                format!("{budget}/{period} 1000/25000 2000/50000"),
+                format!("1000/25000 {budget}/{period} 1000/25000"),
+            ] {
+                let changed = serial.replace(&expected, &wrong);
+                ensure!(changed != serial && verify(&changed, name).is_err());
+            }
+        }
     }
     Ok(())
 }
@@ -437,7 +546,11 @@ fn serial17_requires_exact_reservations() -> Result<()> {
 #[test]
 fn rotation_reports_survive_checkout() -> Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01");
-    for (profile, runs) in [("serial17", SERIAL17_RUNS), ("midfifo", MIDFIFO_RUNS)] {
+    for (profile, runs) in [
+        ("serial17", SERIAL17_RUNS),
+        ("midfifo", MIDFIFO_RUNS),
+        ("serial32", SERIAL32_RUNS),
+    ] {
         let reports = runs.map(|name| format!("{name}.elf"));
         let indexed = std::process::Command::new("git")
             .current_dir(root.join(format!("trace-{profile}/paired")))

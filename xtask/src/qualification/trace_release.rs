@@ -258,6 +258,7 @@ fn screen_captures<const N: usize>(
     let trio_control = names.clone().eq(["trio", "fifo16"]);
     let mid_control = names.clone().eq(["frame25", "all25"])
         || names.clone().eq(["frame25", "serial17"])
+        || names.clone().eq(["frame25", "serial32"])
         || names.clone().eq(["frame25", "midfifo"]);
     let frame_control = names.clone().eq(["framegroup", "deepgroup", "serial20"])
         || names.clone().eq(["framegroup", "frame25"])
@@ -275,6 +276,7 @@ fn screen_captures<const N: usize>(
                 | "frame25"
                 | "all25"
                 | "serial17"
+                | "serial32"
                 | "midfifo"
                 | "fold"
                 | "fifo16"
@@ -299,6 +301,7 @@ fn screen_captures<const N: usize>(
                 | "frame25"
                 | "all25"
                 | "serial17"
+                | "serial32"
                 | "midfifo"
                 | "fifo16"
                 | "unblock"
@@ -1298,6 +1301,21 @@ fn rx_serial(rx: &str) -> Result<&str> {
     Ok(serial)
 }
 
+fn check_rx_schedule(serial: &str, profile: &str) -> Result<()> {
+    if let Some(marker) = refill_pilot(profile) {
+        check_refill_pilot(serial, marker)?;
+    } else {
+        let normalized = if profile == "stock" {
+            serial.to_owned()
+        } else {
+            normalize_pilot(serial, profile)?
+        };
+        live_trace_schedule(&normalized)?;
+        verify_trace_refills(&normalized)?;
+    }
+    Ok(())
+}
+
 fn replay_rx(dir: &Path, profile: &str, loader: &str, image: &str) -> Result<()> {
     replay_rx_capture(dir, "rx", profile, loader, image)
 }
@@ -1314,17 +1332,7 @@ fn replay_rx_capture(
     ensure!(trace_image::parse(&rx)
         .context("missing RX image")?
         .matches_pilot(loader, image));
-    if let Some(marker) = refill_pilot(profile) {
-        check_refill_pilot(serial, marker)?;
-    } else {
-        let normalized = if profile == "stock" {
-            serial.to_owned()
-        } else {
-            normalize_pilot(serial, profile)?
-        };
-        live_trace_schedule(&normalized)?;
-        verify_trace_refills(&normalized)?;
-    }
+    check_rx_schedule(serial, profile)?;
     crate::cmd_test::check_child_authority(serial, false)?;
     crate::cmd_test::check_fixed_pressure(serial, false)?;
     crate::cmd_test::check_rx_checkpoints(serial, true)?;
@@ -2778,6 +2786,7 @@ fn check_pilot_schedule(serial: &str, profile: &str) -> Result<()> {
             | "frame25"
             | "all25"
             | "serial17"
+            | "serial32"
             | "midfifo"
             | "trio"
             | "half"
@@ -2882,6 +2891,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         ),
         "half" => (
             TRACE_BOUND.replace("2000/50000", "200/5000 100/2500 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "serial32" => (
+            TRACE_BOUND.replace("2000/50000", "1000/25000 1280/32000 2000/50000"),
             TRACE_REFILLS.to_owned(),
         ),
         "serial17" => (

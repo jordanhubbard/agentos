@@ -1047,6 +1047,8 @@ const FRAME_DEEP: &str = "7c6f4869109f2b1c302c8d2be1c7440f308add06336901ec4827a0
 const FIVE_CONTROL: &str = "965914d2a8a509603daac9456fab5d3faf194762dee7123dbc2033bec00367fb";
 const MIDFIFO_IMAGE: &str = "8a4274e91c913654187661ad64fe9619b4ee7a5474999ef24721cd0bc0f86369";
 const MIDFIFO_RX: &str = "aa96057b6c66b730c05127ca2c9a4c3ab025fda5070f8e784b98d41255f410ec";
+const SERIAL32_IMAGE: &str = "e90012883fd2a127f9c4954e9d94ce88b8246ddc061a029eacb4136ba010e15d";
+const SERIAL32_RX: &str = "7a9a12a081a9432d4f1d582f8b397f8f51a9437cafbd243c5adfac0626cb5589";
 const SERIAL17_IMAGE: &str = "6b77bbe932051a0e10d9ac09daea56431140b9d7877231ae6349be7a75e87e38";
 const SERIAL17_RX: &str = "0eacf0352e3b8ab95843fdb54e86e0e9d4e80ba0ced896a70071bb33e7e633a0";
 const ALL25_RX: &str = "5fc44ab853401e4827d6b4fd40977d8549a81aff7a1d0676c46bd3786ff8ad0a";
@@ -1186,6 +1188,7 @@ const REG_FAULT: &str = "e282f618ec14a3e5e1f1fe5599d6e3ff64850d063135ff208f3d939
 const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
     ("batch-register", "rx", REG_RX),
     ("midfifo", "rx", MIDFIFO_RX),
+    ("serial32", "rx", SERIAL32_RX),
     ("serial17", "rx", SERIAL17_RX),
     ("all25", "rx", ALL25_RX),
     ("frame-mid", "rx", FRAME_MID_RX),
@@ -1221,6 +1224,7 @@ const PRIVATE_AUXILIARY: &[(&str, &str, &str)] = &[
 #[rustfmt::skip]
 const PRIVATE_SCHEDULES: &[(&str, &str, &str)] = &[
     ("midfifo", "midfifo", MIDFIFO_IMAGE),
+    ("serial32", "serial32", SERIAL32_IMAGE),
     ("serial17", "serial17", SERIAL17_IMAGE),
     ("all25", "all25", ALL25_IMAGE),
     ("frame-mid", "mid", FRAME_MID_IMAGE),
@@ -1790,6 +1794,7 @@ mod tests {
                 | "frame-mid"
                 | "all25"
                 | "serial17"
+                | "serial32"
                 | "midfifo"
                 | "frame-five"
                 | "trio"

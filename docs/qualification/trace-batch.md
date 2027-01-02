@@ -1,5 +1,9 @@
 # Serial IPC under pool exhaustion
 
+[32 ms serial service](jan01/trace-serial32/) passed direct and batch
+separately in trial three but missed combined median in all three boots.
+Keep stock. Run `make GUEST_OS=none qualification-trace-serial32-replay`.
+
 [Four STATUS calls per iteration](dec31/trace-four/) retained the same
 64 synchronous requests per batch. All three candidates missed batch and
 combined p99. Two also missed direct p99 by IPC return. Keep stock. Run
