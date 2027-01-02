@@ -208,30 +208,34 @@ fn main() -> Result<ExitCode> {
         _ => {}
     }
     if matches!(mode.as_str(), "capture" | "text") {
-        let mut child = ssh.stdout(Stdio::piped()).spawn()?;
-        let result = wire::bounded(child.stdout.take().expect("piped SSH stdout"));
-        if result.is_err() {
-            let _ = child.kill();
-        }
-        let status = child.wait()?;
-        let data = result?;
-        if !status.success() {
-            return Ok(ExitCode::from(status.code().unwrap_or(255) as u8));
-        }
-        let frame = check_reply(&data, extra)?;
-        if mode == "text" {
-            console_text(
-                &frame,
-                &data,
-                std::io::BufWriter::new(std::io::stdout().lock()),
-            )?;
-        } else {
-            std::io::stdout().write_all(&data)?;
-        }
-        return Ok(ExitCode::SUCCESS);
+        return capture_reply(ssh, extra, mode == "text");
     }
     let status = ssh.status()?;
     Ok(ExitCode::from(status.code().unwrap_or(255) as u8))
+}
+
+fn capture_reply(mut ssh: Command, extra: &[String], text: bool) -> Result<ExitCode> {
+    let mut child = ssh.stdout(Stdio::piped()).spawn()?;
+    let result = wire::bounded(child.stdout.take().expect("piped SSH stdout"));
+    if result.is_err() {
+        let _ = child.kill();
+    }
+    let status = child.wait()?;
+    let data = result?;
+    if !status.success() {
+        return Ok(ExitCode::from(status.code().unwrap_or(255) as u8));
+    }
+    let frame = check_reply(&data, extra)?;
+    if text {
+        console_text(
+            &frame,
+            &data,
+            std::io::BufWriter::new(std::io::stdout().lock()),
+        )?;
+    } else {
+        std::io::stdout().write_all(&data)?;
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 #[test]
@@ -251,6 +255,17 @@ fn refuse_stale_or_partial_frames() -> Result<()> {
         "0".into(),
     ];
     check_reply(&next, &args)?;
+    // Runtime managers use their own boot ID directly, without a USB selector.
+    let cursor = &args[3..];
+    ensure!(capture(cursor)? == format!("aos-capture {} 0", cursor[0]));
+    check_reply(&next, cursor)?;
+    ensure!(check_reply(&first, cursor).is_err());
+    ensure!(check_reply(&next[..next.len() - 1], cursor).is_err());
+    ensure!(check_reply(
+        &next,
+        &["00000000-0000-0000-0000-000000000000".into(), "0".into()]
+    )
+    .is_err());
     ensure!(check_reply(&next, &[]).is_err() && check_reply(&first, &args).is_err());
     ensure!(
         check_reply(&next[..next.len() - 1], &args).is_err() && check_reply(&last, &args).is_err()

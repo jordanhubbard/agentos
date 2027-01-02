@@ -1,0 +1,10 @@
+unknown 2
+Error: expected PAIR_DEBUG_PHASE=before or after-pc
+missing 2
+Error: inspection requires a debug interval
+zero 2
+Error: debug interval must be 1..300 seconds
+long 2
+Error: debug interval must be 1..300 seconds
+first-install 2
+Error: after-pc requires a saved pair

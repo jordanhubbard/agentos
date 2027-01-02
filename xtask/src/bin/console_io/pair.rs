@@ -58,11 +58,15 @@ pub(super) fn run(state: &Path, role: &str, operation: &str) -> Result<ExitCode>
     let host = pin
         .strip_prefix(&format!("[127.0.0.1]:{} ", manager.port))
         .context("wrong manager host pin")?;
-    let shell = match operation {
-        "shell" => true,
-        "status" => false,
-        _ => bail!("expected shell or status"),
+    // Request from zero so the collector reports any loss since this boot.
+    let cursor = [manager.boot.clone(), "0".to_owned()];
+    let action = match operation {
+        "console" => super::capture(&cursor)?,
+        "shell" => "exec /bin/sh -i".to_owned(),
+        "status" => "echo ready".to_owned(),
+        _ => bail!("expected shell, console or status"),
     };
+    let shell = operation == "shell";
     let (mut ssh, _hosts) = client(
         "127.0.0.1",
         manager.port,
@@ -70,16 +74,15 @@ pub(super) fn run(state: &Path, role: &str, operation: &str) -> Result<ExitCode>
         host,
         if shell { "-tt" } else { "-T" },
     )?;
-    // Check identity in the very session used to start the shell. All
+    // Check identity in the very session used for the operation. All
     // interpolated tokens passed the fixed role and UUID grammars above.
-    let action = if shell {
-        "exec /bin/sh -i"
-    } else {
-        "echo ready"
-    };
     ssh.arg(format!("test \"$(id -u)\" = 0 && test \"$(cat /proc/sys/kernel/random/boot_id)\" = '{}' && test \"$(cat /etc/stage)\" = '{role}' && {action}", manager.boot));
     if shell {
         return Ok(ExitCode::from(ssh.status()?.code().unwrap_or(255) as u8));
+    }
+    if operation == "console" {
+        ssh.stdin(Stdio::null());
+        return super::capture_reply(ssh, &cursor, true);
     }
     let mut child = ssh.stdin(Stdio::null()).stdout(Stdio::piped()).spawn()?;
     let mut reply = Vec::new();

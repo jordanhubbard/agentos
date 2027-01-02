@@ -5320,13 +5320,13 @@ test-installer-console test-installer-multiple-nics:
 	test -s menu.png && test -s selection.png; sha256sum -c SHA256SUMS; \
 	printf '%s\n' '{"passed":true,"screen_review_required":true}' >result.json
 
-.PHONY: debug-qemu-pair pair-shell pair-status
+.PHONY: debug-qemu-pair pair-shell pair-status pair-console
 debug-qemu-pair: export PAIR_DEBUG_SECONDS := $(or $(PAIR_SECONDS),120)
 debug-qemu-pair: boot-qemu-pair
 # The manifest refers to short-lived credentials in private manager scratch.
 pair-shell: private override PAIR_TIMEOUT :=
-pair-status: private override PAIR_TIMEOUT := /usr/bin/timeout -k 2 15
-pair-shell pair-status:
+pair-status pair-console: private override PAIR_TIMEOUT := /usr/bin/timeout -k 2 15
+pair-shell pair-status pair-console:
 	@cargo build -q --locked --offline -p xtask --bin agentos-ssh
 	@exec $(PAIR_TIMEOUT) _build/cargo/debug/agentos-ssh --pair "$${PAIR_STATE:?}" "$${PAIR_ROLE:?}" $(patsubst pair-%,%,$@)
 

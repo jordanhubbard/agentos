@@ -38,6 +38,10 @@ from the separate management VM and repeat both target checks.
 For option 5, use the [Pi UART control rehearsal](docs/qualification/jan01/ssh-control-readback/)
 only on an isolated test setup. Anyone with debug cable access can issue commands.
 
+For the separate [saved QEMU pair](docs/qualification/jan01/usb-persist/),
+use [pair-console](docs/qualification/jan02/pair-console/) during a runtime
+SSH debug window to inspect each target's UART through its Linux manager.
+
 The [v0.10.0 release notes](CHANGELOG.md#0100---2026-12-31) describe the
 current scope. Use the [qualification runbook](docs/qualification/runbook.md)
 for experiments and the [v0.8 review](docs/v0.8-review.md) for historical results.

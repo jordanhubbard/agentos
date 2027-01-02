@@ -257,6 +257,10 @@ fn qualify_inner(
     let persist = keyboard || matches!(mode, UsbMode::Persist);
     let inspect_first = persist && env::var_os("PAIR_DEBUG_PHASE").is_some();
     if inspect_first {
+        ensure!(
+            saved::debug_phase()? == saved::Phase::Before,
+            "after-pc requires a saved pair"
+        );
         ensure!(scenario == Some(installed_pc::Scenario::Journal));
         ensure!(saved::debug_duration()?.is_some());
     }
