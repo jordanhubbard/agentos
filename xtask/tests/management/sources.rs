@@ -96,29 +96,55 @@ fn checks<'a>(text: &'a str, key: &str) -> Result<Vec<(&'a str, u64, &'a str)>> 
     Ok(rows)
 }
 
+#[path = "sources/binary.rs"]
+mod binary;
+#[path = "sources/gcc.rs"]
+mod gcc;
 #[path = "sources/grub.rs"]
 mod grub;
 
 enum Review {
+    Gcc,
     Grub,
     Archives,
     Trees,
     Notices,
 }
 
+#[derive(Debug, Clone, Copy)]
+enum Inputs {
+    Installed(&'static str, &'static str),
+    Toolchain(&'static [&'static str]),
+}
+
 fn collect(out: &Path, offline: Option<&Path>, review: Review) -> Result<()> {
     let mut packages = BTreeMap::new();
     let mut wanted = BTreeMap::new();
-    for row in TABLE.lines() {
-        let f: Vec<_> = row.split('\t').collect();
-        ensure!(f.len() == 4 && wanted.insert(f[2], (f[3], f[0], f[1])).is_none());
+    if matches!(review, Review::Gcc) {
+        for (source, version, binaries) in gcc::PACKAGES {
+            wanted.insert(source, (version, Inputs::Toolchain(binaries)));
+        }
+    } else {
+        for row in TABLE.lines() {
+            let f: Vec<_> = row.split('\t').collect();
+            ensure!(
+                f.len() == 4
+                    && wanted
+                        .insert(f[2], (f[3], Inputs::Installed(f[0], f[1])))
+                        .is_none()
+            );
+        }
+        ensure!(wanted.len() == 9);
+        if matches!(review, Review::Grub) {
+            wanted.retain(|name, _| matches!(*name, "grub2" | "grub2-unsigned"));
+            ensure!(wanted.len() == 2);
+        }
     }
-    ensure!(wanted.len() == 9);
-    let grub = matches!(review, Review::Grub);
-    if grub {
-        wanted.retain(|name, _| matches!(*name, "grub2" | "grub2-unsigned"));
-        ensure!(wanted.len() == 2);
-    }
+    let expected = match review {
+        Review::Grub => 14,
+        Review::Gcc => 17,
+        _ => 35,
+    };
     let dir = out.join("archives");
     fs::create_dir(&dir)?;
     let mut c = Collector {
@@ -127,7 +153,7 @@ fn collect(out: &Path, offline: Option<&Path>, review: Review) -> Result<()> {
         files: BTreeMap::new(),
     };
     for (suite, stamp, hash, bytes) in INDEXES {
-        if wanted.is_empty() && grub {
+        if wanted.is_empty() && matches!(review, Review::Grub | Review::Gcc) {
             break;
         }
         let base = format!("https://snapshot.ubuntu.com/ubuntu/{stamp}");
@@ -168,7 +194,7 @@ fn collect(out: &Path, offline: Option<&Path>, review: Review) -> Result<()> {
             let Some(name) = field("Package: ") else {
                 continue;
             };
-            let Some(&(version, binary, installed)) = wanted.get(name) else {
+            let Some(&(version, inputs)) = wanted.get(name) else {
                 continue;
             };
             if field("Version: ") != Some(version) {
@@ -185,18 +211,30 @@ fn collect(out: &Path, offline: Option<&Path>, review: Review) -> Result<()> {
             ensure!(
                 members.len() >= 2 && members.iter().filter(|s| s.ends_with(".dsc")).count() == 1
             );
-            let mut row = json!({"binary":binary,"installed":installed,"source_version":version,"suite":suite,"members":members});
-            if grub {
-                ensure!(version == installed);
-                row["deb"] =
-                    grub::binary(&mut c, &text, &base, suite, name, binary, version)?.into();
+            let mut row = json!({"source_version":version,"suite":suite,"members":members});
+            match inputs {
+                Inputs::Installed(binary, installed) => {
+                    row["binary"] = binary.into();
+                    row["installed"] = installed.into();
+                    if matches!(review, Review::Grub) {
+                        ensure!(version == installed);
+                        let mut files =
+                            binary::fetch(&mut c, &text, &base, suite, name, &[binary], version)?;
+                        row["deb"] = files.remove(binary).context("missing GRUB package")?.into();
+                    }
+                }
+                Inputs::Toolchain(binaries) => {
+                    row["debs"] = json!(binary::fetch(
+                        &mut c, &text, &base, suite, name, binaries, version
+                    )?);
+                }
             }
             packages.insert(name.to_owned(), row);
             wanted.remove(name);
         }
     }
     ensure!(
-        wanted.is_empty() && c.files.len() == if grub { 14 } else { 35 },
+        wanted.is_empty() && c.files.len() == expected,
         "incomplete source selection {wanted:?}"
     );
     if let Some(src) = offline {
@@ -205,6 +243,7 @@ fn collect(out: &Path, offline: Option<&Path>, review: Review) -> Result<()> {
             "unexpected source entries"
         );
         match review {
+            Review::Gcc => gcc::verify_inputs(out, &dir, &packages)?,
             Review::Grub => grub::rebuild(out, &dir, &packages)?,
             Review::Archives => (),
             Review::Trees => validate_trees(out, &dir, &packages, None)?,

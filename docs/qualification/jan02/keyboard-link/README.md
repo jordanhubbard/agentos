@@ -86,3 +86,5 @@ The same test passed from a fresh Git archive. The [host suite](host.gz)
 also passed with 774 focused tests and 224 ignored. Run
 `make -j4 GUEST_OS=none test-host BUILD_TMP_DIR="$(mktemp -d)"` at the
 agentOS root. This inventory adds no target or installer runtime code.
+
+The [GCC archive check](../keyboard-gcc/) independently verified all nine GCC inputs and their notice providers against Ubuntu snapshot packages.

@@ -1,0 +1,4 @@
+Debian dpkg-source version 1.23.7.
+gpgv (GnuPG) 2.4.8
+80a36b0a6de2f69f49d2df75ef473ccde121e9e190b9ea01d20a4f63778d5c31  /usr/share/keyrings/ubuntu-archive-keyring.gpg
+rustc 1.98.0 (88d9e12ae 2026-08-18)
