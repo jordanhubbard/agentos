@@ -626,7 +626,7 @@ fn qualify_inner(
             fs::hard_link(image.join(name), disks.path().join(name))?;
         }
         let targets = local::verify_written(
-            profile,
+            profile.into(),
             out,
             &disks,
             &held,

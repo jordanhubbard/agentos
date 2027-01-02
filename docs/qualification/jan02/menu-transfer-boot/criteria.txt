@@ -1,0 +1,9 @@
+#468. On fresh menu choices 2 and 3 do not publish the final keyboard
+summary until the selected transfer (base or fitted) boots via KVM and
+QEMU keyboard, writes both targets, boots those PC bytes twice and reads
+the installed Pi payload without executing it. Require held identities
+and exact original setup and disk pins, cleanup and matching partition,
+disk ID and firmware profile. No inherited archive, reader or transfer
+override. Reject stale or switched results, UART control and bad readers.
+Keep existing diagnostic, SSH and keyboard archive contracts. No device
+operations, Pi execution or physical readiness.

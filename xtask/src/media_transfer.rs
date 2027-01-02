@@ -20,8 +20,9 @@ fn check(path: &Path, pin: &str) -> Result<()> {
     Ok(())
 }
 
-// Only consume the private bytes we checked, even if the caller replaces the input.
-pub fn copy_input(input: &Path, staged: &Path, limit: u64) -> Result<()> {
+// Bound every read on the descriptor we inspected. One extra byte lets
+// callers reject growth instead of silently accepting the old prefix.
+pub(crate) fn bounded_input(input: &Path, limit: u64) -> Result<(std::io::Take<File>, u64)> {
     use std::io::Read;
     use std::os::unix::fs::OpenOptionsExt;
     let source = File::options()
@@ -33,11 +34,21 @@ pub fn copy_input(input: &Path, staged: &Path, limit: u64) -> Result<()> {
         meta.is_file() && (1..=limit).contains(&meta.len()),
         "invalid management input {input:?}"
     );
-    let size = std::io::copy(
-        &mut source.take(meta.len() + 1),
-        &mut File::create_new(staged)?,
-    )?;
-    ensure!(size == meta.len(), "management input changed length");
+    Ok((
+        source.take(
+            meta.len()
+                .checked_add(1)
+                .ok_or_else(|| anyhow::anyhow!("management input too large"))?,
+        ),
+        meta.len(),
+    ))
+}
+
+// Only consume the private bytes we checked, even if the caller replaces the input.
+pub fn copy_input(input: &Path, staged: &Path, limit: u64) -> Result<()> {
+    let (mut source, len) = bounded_input(input, limit)?;
+    let size = std::io::copy(&mut source, &mut File::create_new(staged)?)?;
+    ensure!(size == len, "management input changed length");
     Ok(())
 }
 pub fn private_parent(output: &Path) -> Result<&Path> {

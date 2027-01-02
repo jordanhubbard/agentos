@@ -1,0 +1,8 @@
+Linux 7.0.0-56-generic x86_64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+GNU Make 4.4.1
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+e7d9a142b84e15aca303510355f852c5a60ba63f16d37048439e140ae11b7393  /var/tmp/aos-rebuilt-menu.Ch9oZN0W/setup/usb.ko.zst
+9bd7009d0aa66278126cf2de4b3656804e7eb4356de0cc97ac1fb6f708168e3e  /var/tmp/aos-rebuilt-menu.Ch9oZN0W/pair/arm/virtboot.bin

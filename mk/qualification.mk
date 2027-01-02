@@ -5403,13 +5403,14 @@ test-arm-short-discard: test-arm-short
 installer-transfer: export INSTALLER_TRANSFER := 1
 installer-transfer: installer-local-kit
 
-.PHONY: test-installer-written-targets
-verify-installer-transfer unpack-installer-transfer fit-installer-transfer test-installer-transfer test-installer-written-targets:
+.PHONY: test-installer-written-targets test-installer-menu-targets
+verify-installer-transfer unpack-installer-transfer fit-installer-transfer test-installer-transfer test-installer-written-targets test-installer-menu-targets:
 	@set -eu; umask 077; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
 	case "$@" in \
 	  verify-*) scenario=verify_transfer ;; unpack-*) scenario=unpack_transfer ;; \
 	  fit-*) scenario=fit_setup::keyboard ;; \
 	  test-installer-written-targets) : "$${PI_READER:?}"; scenario=written_targets ;; \
+	  test-installer-menu-targets) : "$${PI_READER:?}" "$${BOOT_RECEIPT:?}"; scenario=menu_targets ;; \
 	  test-installer-transfer) scenario=boot_transfer ;; \
 	esac; \
 	case "$@" in fit-*|test-*) test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT" || exit 2 ;; esac; \

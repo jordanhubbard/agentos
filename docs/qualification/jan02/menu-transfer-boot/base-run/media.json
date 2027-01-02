@@ -1,0 +1,27 @@
+{
+  "diagnostic_only": true,
+  "keyboard_qemu": true,
+  "media": [
+    {
+      "bytes": 134217728,
+      "name": "agentos-setup-x86_64.raw.zst",
+      "packed_sha256": "08af9fa325d7ba98b13b53b650fa294e8ca2e15258c046d6511d92787ac1b9df",
+      "sha256": "5177fda45b74ea937385e6b181ab4c57397e3f2b90e3b3263bc5435e39691898"
+    },
+    {
+      "bytes": 136315904,
+      "name": "agentos-pc99.raw.zst",
+      "packed_sha256": "87d972c104daf44b05fc15a0e508c2b98620e4a72ec6099dcc16fa3ce889f5bf",
+      "sha256": "b9e889385c1412a453ba704774aaeab5e7d7fa46e96c1fa9ef4871f71422164d"
+    },
+    {
+      "bytes": 251660288,
+      "name": "agentos-pi5b.raw.zst",
+      "packed_sha256": "59f05dd45464dfd8f5aa6a6179c932526b8a08e18e25e8548723a42dbb1aabe5",
+      "sha256": "de28968ffd5ac0126750acdcb785d4404adb507ce32971b3c3d31665dde18c2f"
+    }
+  ],
+  "physical": false,
+  "schema": 1,
+  "ssh_enrollment": false
+}
