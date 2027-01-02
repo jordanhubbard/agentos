@@ -1,0 +1,7 @@
+Export a private keyboard-only package from a completed menu, using selected
+transfer and exact three capacities. Match all image hashes to written
+rehearsal. Reject missing or failed evidence, wrong input pins, SSH, stream
+corruption and clobber. Keep host paths and unrelated evidence out of kit.
+Exercise base and fitted, move archive, verify and unpack all fitted roles
+from standalone receiver into new regular files. Compare digests. Run host
+and media receiver regressions. No physical write, Pi boot or release claim.
