@@ -6328,3 +6328,24 @@ test-arm-progress-period test-arm-progress-release:
 	done; \
 	timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact period::screen --nocapture; \
 	jq -e '.passed == true' "$$root/screen.json"
+
+.PHONY: test-arm-progress-topology test-arm-progress-affinity
+test-arm-progress-topology test-arm-progress-affinity:
+	@set -eu; umask 077; : "$${ARM_PERIOD_OUT:?}" "$${MGMT_RESULT:?}" "$${MGMT_ARM:?}" "$${PC99_ADMIT_DISK:?}"; \
+	mkdir -m700 "$$MGMT_RESULT"; root=$$(realpath "$$MGMT_RESULT"); \
+	case "$@" in *affinity) export ARM_TOPOLOGY_AFFINITY=first ;; *) export ARM_TOPOLOGY_AFFINITY=inherit ;; esac; \
+	i=0; fail=0; for mode in direct disk-pc disk direct-pc direct-pc disk disk-pc direct; do \
+	  i=$$((i+1)); name=$$i-$$mode; rc=0; \
+	  ARM_TOPOLOGY=$$mode MGMT_RESULT="$$root/$$name" timeout -k 5 180 \
+	    cargo test --locked --offline -p xtask --test management -- --ignored --exact period::topology::placement --nocapture >"$$root/$$name.log" 2>&1 || rc=$$?; \
+	  echo "$$rc" >"$$root/$$name.rc"; echo "$$name $$rc"; \
+	  if test "$$rc" != 0 || ! jq -e '.passed==true' "$$root/$$name/result.json" >/dev/null; then fail=1; fi; \
+	done; timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact period::topology::summarize --nocapture; \
+	test "$$fail" = 0 && jq -e '.passed == true' "$$root/summary.json"
+
+.PHONY: test-arm-progress-comparison
+test-arm-progress-comparison:
+	@test -n "$$MGMT_RESULT"
+	@set -eu; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact period::topology::comparison --nocapture >"$$log" 2>&1 || { cat "$$log"; exit 1; }; \
+	cat "$$log"; grep -qF 'test period::topology::comparison ... ok' "$$log"

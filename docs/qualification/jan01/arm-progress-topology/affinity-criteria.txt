@@ -1,0 +1,10 @@
+After the first four observations, a miss has occurred on both boot
+paths, with and without a peer. CPU 16-19 and 20-23 form separate L2
+groups on this host. Test restricting just the one-vCPU Arm QEMU
+process (all its threads) to the first allowed CPU before exec. No
+priority change or CPU exclusivity. Keep the outer 16-23 mask, the
+same eight-run order, same images, checks, and samples. Verify live
+affinity of the TCG thread. Require all eight runs, a higher minimum
+final counter in every topology than the first series, and no increase
+in maximum submission time per topology for promotion. Retain every
+miss. Series are sequential, no causal attribution from this design.
