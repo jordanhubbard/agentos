@@ -256,7 +256,8 @@ fn screen_captures<const N: usize>(
     let names = drivers.iter().map(|(name, _)| *name);
     let five_control = names.clone().eq(["five", "trio"]) || names.clone().eq(["five", "half"]);
     let trio_control = names.clone().eq(["trio", "fifo16"]);
-    let fifo_control = names.clone().eq(["fifo25", "fifohalf"]);
+    let fifo_control =
+        names.clone().eq(["fifo25", "fifohalf"]) || names.clone().eq(["fifo25", "fifo28"]);
     let mid_control =
         matches!(drivers.as_slice(), [("frame25", _), (variant, _)] if mid_variant(variant));
     let frame_control = names.clone().eq(["framegroup", "deepgroup", "serial20"])
@@ -2759,6 +2760,7 @@ fn mid_variant(name: &str) -> bool {
     matches!(
         name,
         "fifohalf"
+            | "fifo28"
             | "fifo32"
             | "fifo25"
             | "all25"
@@ -2910,6 +2912,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         ),
         "serial17" => (
             TRACE_BOUND.replace("2000/50000", "1000/25000 680/17000 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "fifo28" => (
+            TRACE_BOUND.replace("2000/50000", "1000/25000 1120/28000 1000/25000"),
             TRACE_REFILLS.to_owned(),
         ),
         "fifohalf" => (
