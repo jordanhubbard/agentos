@@ -67,3 +67,33 @@ directory per live rotation and the [reader parent](parent) plus this change.
     make GUEST_OS=none qualification-trace-fifo28-replay
     make GUEST_OS=none qualification-trace-fifo25-replay
     make -j4 GUEST_OS=none test-host BUILD_TMP_DIR="$(mktemp -d)"
+
+## Repeat on CPUs 8,10,12,14
+
+The [repeat](repeat/order) ran after the concurrent dual-guest rehearsal
+ended. All eight [boots](repeat/live.gz) passed their protocol checks.
+The image and ELF digest lists matched the corresponding initial boots.
+The [replay](repeat/replay.gz) checked for duplicate timings across
+rotations. Only **one of three** candidates and one control passed all
+costs. The second and third candidates missed direct median loss.
+The third also missed batch and combined p99. The [screen](repeat/screen.gz)
+exited 2. Neither rotation qualifies for the 30-boot gate.
+
+| Boot | Direct | Batch | Combined | Plain ms | Traced ms |
+|---|---:|---:|---:|---:|---:|
+| fifo25-1 | 10.08 / -6.01 | 6.94 / 57.1 | 14.94 / 57.08 | 25.27 | 27.15 |
+| fifo25-2 | -6.25 / 1.6 | 2.09 / 1.37 | 2.22 / 1.37 | 25.18 | 25.72 |
+| fifo25-3 | 5.34 / 368.43 | 1.18 / 0.96 | 2.13 / 0.93 | 25.24 | 25.54 |
+| fifo15-1 | -1.62 / -0.99 | 2.75 / -9.88 | 4.9 / -11.13 | 25.35 | 26.06 |
+| fifo15-2 | 10.33 / -3.45 | 1.68 / 0.48 | 1.62 / 0.42 | 25.31 | 25.74 |
+| fifo15-3 | 5.22 / 1.27 | 1.52 / 55.97 | 1.56 / 38.38 | 25.27 | 25.67 |
+
+Plain batch medians returned to 25–26 ms in all six boots. Host CPU
+class and concurrent activity changed together. Neither factor alone
+can be isolated by this comparison.
+
+    taskset -c 8,10,12,14 make GUEST_OS=none qualification-trace-fifo15-live SCHED_WORK="$(mktemp -d)/live"
+    export FIFO15_PRIOR="$PWD/docs/qualification/jan02/trace-fifo15"
+    export SCHED_WORK="$FIFO15_PRIOR/repeat"
+    make GUEST_OS=none qualification-trace-fifo15-replay
+    make GUEST_OS=none qualification-trace-fifo15-screen

@@ -1,7 +1,7 @@
 # Serial IPC under pool exhaustion
 
 [Seventeen serial entries](jan02/trace-fifo15/) passed two of three
-initial boots. Both passing boots had slower plain batch medians than
+initial boots and one of three on repeat. Both initially passing boots had slower plain batch medians than
 all three FIFO25 controls. Keep the production schedule unchanged.
 Run `make GUEST_OS=none qualification-trace-fifo15-replay`.
 
