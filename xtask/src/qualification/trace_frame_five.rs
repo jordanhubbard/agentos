@@ -333,6 +333,78 @@ fn pending_windows(ticks: &[u32]) -> Result<Value> {
     Ok(json!({"odd":by_order(0),"even":by_order(1)}))
 }
 
+// Only for the fixed interleaved order in compare_mid and fifo32_stopped.
+// Keep every component at the same generation, including the control.
+fn pressure(
+    ticks: &[u32],
+    direct: &(Vec<u32>, Vec<u32>),
+    batch: &(Vec<u32>, Vec<u32>),
+) -> Result<Value> {
+    const LIMIT: u32 = 62_500_000;
+    for values in [ticks, &direct.0, &direct.1, &batch.0, &batch.1] {
+        ensure!(values.len() == 100 && values.iter().all(|v| (1..LIMIT).contains(v)));
+    }
+    let summarize = |offset: usize, control: &[u32]| -> Result<Value> {
+        let mut peak = offset;
+        let mut half = 0;
+        let mut three_quarters = 0;
+        let mut tight = 0;
+        let measured = |i: usize| direct.1[i] + control[i] + batch.1[i];
+        for i in (offset..100).step_by(2) {
+            ensure!(ticks[i] >= measured(i), "overlap at generation {}", i + 1);
+            if ticks[i] > ticks[peak] {
+                peak = i;
+            }
+            half += usize::from(ticks[i] >= LIMIT / 2);
+            three_quarters += usize::from(ticks[i] >= 3 * LIMIT / 4);
+            tight += usize::from(control[i] > LIMIT - ticks[i]);
+        }
+        Ok(
+            json!({"ge_500ms":half,"ge_750ms":three_quarters,"control_gt_margin":tight,
+            "peak":{"generation":peak+1,"total":ticks[peak],"direct":direct.1[peak],
+                "control":control[peak],"batch":batch.1[peak],"other":ticks[peak]-measured(peak)}}),
+        )
+    };
+    Ok(json!({"odd":summarize(0,&direct.0)?,"even":summarize(1,&batch.0)?}))
+}
+
+fn report_pressure(name: &str, serial: &str, ticks: &[u32]) -> Result<()> {
+    let direct = crate::cmd_test::timing_rows(serial, "peer-ticks ")?;
+    let batch = crate::cmd_test::timing_rows(serial, "batch-ticks ")?;
+    println!(
+        "DEADLINE_PRESSURE {name} {}",
+        pressure(ticks, &direct, &batch)?
+    );
+    Ok(())
+}
+
+#[test]
+fn pressure_same_generation() -> Result<()> {
+    let mut ticks = [10; 100];
+    let direct = (vec![2; 100], vec![3; 100]);
+    let mut batch = (vec![4; 100], vec![3; 100]);
+    ticks[2] = 31_250_000;
+    ticks[1] = 46_875_000;
+    batch.0[1] = 15_625_000;
+    let row = pressure(&ticks, &direct, &batch)?;
+    ensure!(
+        row["odd"]
+            == json!({"ge_500ms":1,"ge_750ms":0,"control_gt_margin":0,
+        "peak":{"generation":3,"total":31250000,"direct":3,"control":2,"batch":3,"other":31249992}})
+    );
+    ensure!(row["even"]["ge_750ms"] == 1 && row["even"]["control_gt_margin"] == 0);
+    batch.0[1] += 1;
+    ensure!(pressure(&ticks, &direct, &batch)?["even"]["control_gt_margin"] == 1);
+    for invalid in [0, 9, 62_500_000] {
+        ticks[99] = invalid;
+        ensure!(pressure(&ticks, &direct, &batch).is_err());
+    }
+    ticks[99] = 10;
+    batch.1.pop();
+    ensure!(pressure(&ticks, &direct, &batch).is_err());
+    Ok(())
+}
+
 #[test]
 #[ignore = "requires fifo25 rotation"]
 fn fifo25_rotation() -> Result<()> {
@@ -413,6 +485,7 @@ fn fifo32_stopped(root: &Path) -> Result<()> {
         ensure!(!serial.contains("release-edge"));
         let (row, key) = driver_measurements(&raw)?;
         remember_capture(&mut seen, key, serial)?;
+        report_pressure(name, serial, &crate::cmd_test::drain_ticks(serial, true)?)?;
         println!("PILOT {name} {row}");
     }
     replay_rx(root, "fifo32", LOADER, FIFO32_RX)?;
@@ -611,6 +684,7 @@ fn compare_mid(profile: &str, order: [&str; 8], image: &str, rx: &str, gate: &st
                 json!({"plain":period_bands(&a,bands)?,"traced":period_bands(&b,bands)?})
             );
         }
+        report_pressure(name, serial, &ticks)?;
         println!("PENDING_WINDOWS {name} {}", pending_windows(&ticks)?);
     }
     println!("{gate} {}", json!({"frame25": control,(profile):candidate}));
