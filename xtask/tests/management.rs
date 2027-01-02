@@ -17,6 +17,8 @@ mod installed_pair;
 mod installed_pc;
 #[path = "management/local.rs"]
 mod local;
+#[path = "management/period.rs"]
+mod period;
 #[path = "management/primary.rs"]
 mod primary;
 #[path = "management/reboot.rs"]
