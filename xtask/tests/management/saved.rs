@@ -373,6 +373,32 @@ fn boot() -> Result<()> {
 }
 
 #[test]
+#[ignore = "foreground QEMU pair runtime"]
+fn serve() -> Result<()> {
+    session(Action::Serve)
+}
+
+fn runtime_duration(raw: &str) -> Result<Duration> {
+    let seconds = raw.parse::<u64>()?;
+    ensure!(
+        seconds.to_string() == raw && (1..=86400).contains(&seconds),
+        "runtime must be 1..86400 seconds"
+    );
+    Ok(Duration::from_secs(seconds))
+}
+
+#[test]
+fn runtime_bounds() -> Result<()> {
+    for raw in ["", "0", "01", "+1", "1 ", "86401", "18446744073709551616"] {
+        ensure!(runtime_duration(raw).is_err());
+    }
+    for raw in ["1", "3600", "86400"] {
+        ensure!(runtime_duration(raw)?.as_secs().to_string() == raw);
+    }
+    Ok(())
+}
+
+#[test]
 #[ignore = "offline installed pair preflight"]
 fn preflight() -> Result<()> {
     session(Action::Check)
@@ -409,6 +435,7 @@ fn interrupt() -> Result<()> {
 
 #[derive(PartialEq)]
 enum Action {
+    Serve,
     Finish,
     Interrupt,
     Check,
@@ -481,6 +508,15 @@ fn refuse_stale_operator_files() -> Result<()> {
 }
 
 fn session(action: Action) -> Result<()> {
+    let runtime = if action == Action::Serve {
+        ensure!(
+            debug_duration()?.is_none(),
+            "cannot combine runtime and debug"
+        );
+        Some(runtime_duration(&env::var("PAIR_RUNTIME_SECONDS")?)?)
+    } else {
+        None
+    };
     let finish = action == Action::Finish;
     let launch = action != Action::Check && !finish;
     let inject = action == Action::Fence;
@@ -534,6 +570,7 @@ fn session(action: Action) -> Result<()> {
         source: restart::Previous::Saved {
             last: &last,
             output: &out,
+            runtime,
         },
     };
     let outcome = run_with_tcg(
@@ -929,8 +966,9 @@ pub(super) fn window(
     pc_client: &Client,
     pc: &mut Vm,
     arm: &mut Vm,
+    runtime: Option<Duration>,
 ) -> Result<()> {
-    let Some(duration) = debug_duration()? else {
+    let Some(duration) = runtime.or(debug_duration()?) else {
         return Ok(());
     };
     let secrets = tempfile::Builder::new()
@@ -941,12 +979,19 @@ pub(super) fn window(
     ensure!(a.public != b.public && a.boot != b.boot);
     // Always try both removals, including a lost grant acknowledgement or
     // publication failure. A failed window tears down the disposable VMs.
-    let result = (|| -> Result<()> {
+    let socket = if runtime.is_some() {
+        let socket = std::os::unix::net::UnixDatagram::bind(secrets.path().join("stop.sock"))?;
+        socket.set_nonblocking(true)?;
+        Some(socket)
+    } else {
+        None
+    };
+    let result = (|| {
         a.authorize()?;
         b.authorize()?;
         arm_client.deny(&b.key, "Permission denied")?;
         pc_client.deny(&a.key, "Permission denied")?;
-        publish(root, &json!([a.entry(), b.entry()]), duration, pc, arm)
+        publish(root, [&a, &b], duration, pc, arm, socket.as_ref())
     })();
     let end = Instant::now();
     let arm_removed = a.revoke();
@@ -956,8 +1001,14 @@ pub(super) fn window(
     let removed_ms = end.elapsed().as_millis();
     a.check_revoked()?;
     b.check_revoked()?;
+    drop(socket);
     secrets.close()?;
-    result?;
+    if let Some(receipt) = result? {
+        fs::write(
+            out.join("runtime.json"),
+            serde_json::to_vec_pretty(&receipt)?,
+        )?;
+    }
     fs::write(
         out.join(match debug_phase()? {
             Phase::Before => "operator-before.json",
@@ -973,7 +1024,53 @@ pub(super) fn window(
     Ok(())
 }
 
-fn publish(root: &Path, pool: &Value, duration: Duration, pc: &mut Vm, arm: &mut Vm) -> Result<()> {
+fn stop_index(
+    socket: &std::os::unix::net::UnixDatagram,
+    boots: [&str; 2],
+) -> Result<Option<usize>> {
+    // One extra byte rejects datagrams carrying a valid prefix plus a suffix.
+    let mut bytes = [0u8; 37];
+    match socket.recv(&mut bytes) {
+        Ok(36) => Ok(boots.iter().position(|id| id.as_bytes() == &bytes[..36])),
+        Ok(_) => Ok(None),
+        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+#[test]
+fn exact_stop() -> Result<()> {
+    let (tx, rx) = std::os::unix::net::UnixDatagram::pair()?;
+    rx.set_nonblocking(true)?;
+    let boots = [
+        "a1234567-1234-1234-1234-123456789012",
+        "b1234567-1234-1234-1234-123456789012",
+    ];
+    ensure!(stop_index(&rx, boots)?.is_none());
+    for msg in [
+        &boots[0][..35],
+        &format!("{}suffix", boots[0]),
+        "c1234567-1234-1234-1234-123456789012",
+    ] {
+        tx.send(msg.as_bytes())?;
+        ensure!(stop_index(&rx, boots)?.is_none());
+    }
+    for (i, id) in boots.iter().enumerate() {
+        tx.send(id.as_bytes())?;
+        ensure!(stop_index(&rx, boots)? == Some(i));
+    }
+    Ok(())
+}
+
+fn publish(
+    root: &Path,
+    operators: [&Operator<'_>; 2],
+    duration: Duration,
+    pc: &mut Vm,
+    arm: &mut Vm,
+    socket: Option<&std::os::unix::net::UnixDatagram>,
+) -> Result<Option<Value>> {
+    let pool = operators.map(Operator::entry);
     struct Window(PathBuf);
     impl Drop for Window {
         fn drop(&mut self) {
@@ -987,22 +1084,45 @@ fn publish(root: &Path, pool: &Value, duration: Duration, pc: &mut Vm, arm: &mut
         .write(true)
         .mode(0o600)
         .open(&pending)?;
-    file.write_all(&serde_json::to_vec(pool)?)?;
+    file.write_all(&serde_json::to_vec(&pool)?)?;
     drop(file);
     fs::hard_link(&pending, &published)?;
     let guard = Window(published);
     fs::remove_file(pending)?;
-    let end = Instant::now() + duration;
-    while Instant::now() < end {
+    let start = Instant::now();
+    let mut next = start + Duration::from_secs(10);
+    let mut checks = 0u64;
+    let mut stopped = None;
+    while start.elapsed() < duration {
         ensure!(
             pc.0.try_wait()?.is_none() && arm.0.try_wait()?.is_none(),
             "target stopped during inspection"
         );
-        sleep(Duration::from_millis(100));
+        if let Some(socket) = socket {
+            if let Some(index) = stop_index(socket, operators.map(|op| op.boot.as_str()))? {
+                stopped = Some(operators[index].role);
+                break;
+            }
+            if Instant::now() >= next {
+                for op in operators {
+                    ensure!(
+                        management_boot(op.manager)? == op.boot,
+                        "runtime manager restarted"
+                    );
+                }
+                checks += 1;
+                next = Instant::now() + Duration::from_secs(10);
+            }
+        }
+        sleep(Duration::from_millis(100).min(duration.saturating_sub(start.elapsed())));
     }
     drop(guard);
     require_inactive(root)?;
-    Ok(())
+    Ok(socket.map(|_| {
+        json!({"seconds":duration.as_secs(),"elapsed_ms":start.elapsed().as_millis(),
+        "end":if stopped.is_some() {"operator"} else {"expired"},"role":stopped,
+        "checks":checks,"physical":false})
+    }))
 }
 
 fn copy_recovery(fixture: &Path, root: &Path) -> Result<()> {

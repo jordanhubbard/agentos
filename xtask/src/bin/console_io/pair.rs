@@ -63,8 +63,15 @@ pub(super) fn run(state: &Path, role: &str, operation: &str) -> Result<ExitCode>
     let action = match operation {
         "console" => super::capture(&cursor)?,
         "shell" => "exec /bin/sh -i".to_owned(),
+        "stop" => {
+            ensure!(
+                std::env::var("PAIR_BOOT").as_deref() == Ok(manager.boot.as_str()),
+                "PAIR_BOOT must match the current role boot"
+            );
+            "echo ready".to_owned()
+        }
         "status" => "echo ready".to_owned(),
-        _ => bail!("expected shell, console or status"),
+        _ => bail!("expected shell, console, status or stop"),
     };
     let shell = operation == "shell";
     let (mut ssh, _hosts) = client(
@@ -92,10 +99,17 @@ pub(super) fn run(state: &Path, role: &str, operation: &str) -> Result<ExitCode>
         status.success() && read? == 6 && reply == b"ready\n",
         "manager identity check failed"
     );
-    println!(
-        "{}",
-        serde_json::json!({"role":role,"boot":manager.boot,"root":true})
-    );
+    let mut result = serde_json::json!({"role":role,"boot":manager.boot,"root":true});
+    if operation == "stop" {
+        let socket = std::os::unix::net::UnixDatagram::unbound()?;
+        socket.set_nonblocking(true)?;
+        ensure!(
+            socket.send_to(manager.boot.as_bytes(), parent.join("stop.sock"))?
+                == manager.boot.len()
+        );
+        result["stop_requested"] = true.into();
+    }
+    println!("{}", result);
     Ok(ExitCode::SUCCESS)
 }
 

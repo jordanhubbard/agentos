@@ -1,0 +1,8 @@
+Fresh install of the pinned QEMU pair. Reboot from retained disks alone.
+Offer an opt-in bounded foreground runtime after jobs, with ongoing
+SSH manager identity checks and an explicit local stop bound to the
+operator's selected manager boot. Exercise both runtime roles, status,
+console and root access. Refuse stale stop, competing run and old
+credentials. Check orderly revocation, removal, history and reboot
+including automatic expiry. Preserve ordinary debug limits and normal
+boot. No physical, Pi execution or installed guest SSH claim.

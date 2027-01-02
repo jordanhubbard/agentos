@@ -5324,26 +5324,27 @@ test-installer-console test-installer-multiple-nics:
 	test -s menu.png && test -s selection.png; sha256sum -c SHA256SUMS; \
 	printf '%s\n' '{"passed":true,"screen_review_required":true}' >result.json
 
-.PHONY: debug-qemu-pair pair-shell pair-status pair-console
+serve-qemu-pair: export PAIR_RUNTIME_SECONDS := $(or $(PAIR_SECONDS),3600)
+.PHONY: debug-qemu-pair pair-shell pair-status pair-console pair-stop
 debug-qemu-pair: export PAIR_DEBUG_SECONDS := $(or $(PAIR_SECONDS),120)
 debug-qemu-pair: boot-qemu-pair
 # The manifest refers to short-lived credentials in private manager scratch.
 pair-shell: private override PAIR_TIMEOUT :=
-pair-status pair-console: private override PAIR_TIMEOUT := /usr/bin/timeout -k 2 15
-pair-shell pair-status pair-console:
+pair-status pair-console pair-stop: private override PAIR_TIMEOUT := /usr/bin/timeout -k 2 15
+pair-shell pair-status pair-console pair-stop:
 	@cargo build -q --locked --offline -p xtask --bin agentos-ssh
 	@exec $(PAIR_TIMEOUT) _build/cargo/debug/agentos-ssh --pair "$${PAIR_STATE:?}" "$${PAIR_ROLE:?}" $(patsubst pair-%,%,$@)
 
 fence-qemu-pair: export AOS_PORT_AUDIT := 1
 fence-qemu-pair: export AOS_QUEUE_AUDIT := 1
 short-qemu-pair: export AOS_LATE_TX := 1
-.PHONY: boot-qemu-pair check-qemu-pair fence-qemu-pair recover-qemu-pair finish-qemu-pair interrupt-qemu-pair short-qemu-pair
-boot-qemu-pair check-qemu-pair fence-qemu-pair recover-qemu-pair finish-qemu-pair interrupt-qemu-pair short-qemu-pair:
+.PHONY: serve-qemu-pair boot-qemu-pair check-qemu-pair fence-qemu-pair recover-qemu-pair finish-qemu-pair interrupt-qemu-pair short-qemu-pair
+serve-qemu-pair boot-qemu-pair check-qemu-pair fence-qemu-pair recover-qemu-pair finish-qemu-pair interrupt-qemu-pair short-qemu-pair:
 	@test -n "$$PAIR_STATE"
 	@set -eu; umask 077; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
-	case "$@" in short-qemu-pair) scenario=short_progress ;; finish-qemu-pair) scenario=finish ;; interrupt-qemu-pair) scenario=interrupt ;; boot-qemu-pair) scenario=boot ;; fence-qemu-pair) scenario=fence ;; recover-qemu-pair) scenario=recover ;; *) scenario=preflight ;; esac; \
+	limit=600; case "$@" in serve-qemu-pair) scenario=serve; limit=87000 ;; short-qemu-pair) scenario=short_progress ;; finish-qemu-pair) scenario=finish ;; interrupt-qemu-pair) scenario=interrupt ;; boot-qemu-pair) scenario=boot ;; fence-qemu-pair) scenario=fence ;; recover-qemu-pair) scenario=recover ;; *) scenario=preflight ;; esac; \
 	env -u MGMT_ARM -u PC99_ADMIT_DISK -u USB_MODULE -u BOOT_RECEIPT -u BOOT_DISKS \
-	  /usr/bin/timeout -k 10 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact saved::$$scenario --nocapture >"$$log" 2>&1 || { cat "$$log"; exit 1; }; \
+	  /usr/bin/timeout -k 10 "$$limit" cargo test --locked --offline -p xtask --test management -- --ignored --exact saved::$$scenario --nocapture >"$$log" 2>&1 || { cat "$$log"; exit 1; }; \
 	cat "$$log"; grep -qF "test saved::$$scenario ... ok" "$$log"
 
 .PHONY: install-qemu-pair install-qemu-pair-local install-qemu-pair-media

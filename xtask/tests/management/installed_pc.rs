@@ -269,14 +269,14 @@ pub(super) fn run_pc(
     // A failed submission can fence both VMs before the normal window.
     // Keep PC target power off until inspection ends. Its admission clock
     // starts at boot. Watch the PC manager and the already running Arm target.
-    let saved_root = if let Some(restart::Prior {
+    let (saved_root, runtime) = if let Some(restart::Prior {
         root,
-        source: restart::Previous::Saved { .. },
+        source: restart::Previous::Saved { runtime, .. },
     }) = prior
     {
-        Some(*root)
+        (Some(*root), *runtime)
     } else {
-        None
+        (None, None)
     };
     let phase = if saved_root.is_some() {
         saved::debug_phase()?
@@ -289,7 +289,7 @@ pub(super) fn run_pc(
         saved_root.filter(|_| phase == saved::Phase::Before)
     };
     if let Some(root) = before {
-        saved::window(root, out, arm, &pc, &mut manager, arm_target)?;
+        saved::window(root, out, arm, &pc, &mut manager, arm_target, None)?;
         ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
     }
     let mut target = vm(
@@ -501,7 +501,7 @@ pub(super) fn run_pc(
     // Keep operator traffic outside both timed submissions. A short Arm
     // receipt below still fences the pair without waiting for inspection.
     if let Some(root) = saved_root.filter(|_| phase == saved::Phase::AfterPc) {
-        saved::window(root, out, arm, &pc, &mut target, arm_target)?;
+        saved::window(root, out, arm, &pc, &mut target, arm_target, None)?;
         ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
     }
     let placement = installed_pair::placement(
@@ -539,7 +539,7 @@ pub(super) fn run_pc(
     ensure!(target.0.try_wait()?.is_none() && arm_target.0.try_wait()?.is_none());
     ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
     if let Some(root) = saved_root.filter(|_| phase == saved::Phase::AfterJobs) {
-        saved::window(root, out, arm, &pc, &mut target, arm_target)?;
+        saved::window(root, out, arm, &pc, &mut target, arm_target, runtime)?;
         ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
     }
     if let Some(pair) = addressed.as_mut() {
