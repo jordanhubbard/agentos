@@ -7,7 +7,7 @@ const ID: &str = "0123456789abcdef0123456789abcdef";
 
 fn pin(profile: &str) -> Result<&'static str> {
     Ok(match profile {
-        "stock" | "debug" | "stores" => {
+        "stock" | "debug" | "stores" | "set-a" | "set-b" => {
             "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436"
         }
         "release" => "f6f9ab141bd618ed5fb34db2bb49cfc8e454f026dfde936b4aff93b630a4ab0a",
@@ -26,6 +26,9 @@ fn placement() -> Result<()> {
     })
 }
 
+#[path = "period/fixed.rs"]
+mod fixed;
+
 #[path = "period/stores.rs"]
 mod stores;
 
@@ -36,8 +39,15 @@ fn trial(out: &Path, profile: &str, topology: Option<topology::Trial>) -> Result
     let disk = topology.is_some_and(|t| t.disk);
     let paired = topology.is_some_and(|t| t.paired);
     let digest = pin(profile)?;
+    let mask = fixed::mask(profile);
+    if mask.is_some() {
+        ensure!(
+            topology.is_none() && topology::affinity("/proc/thread-self/status")? == fixed::MANAGER,
+            "fixed manager requires taskset -c 0,2,4,6"
+        );
+    }
     let source = PathBuf::from(env::var("ARM_PERIOD_OUT")?)
-        .join(if matches!(profile, "debug" | "stores") {
+        .join(if mask.is_some() || matches!(profile, "debug" | "stores") {
             "stock"
         } else {
             profile
@@ -70,10 +80,11 @@ fn trial(out: &Path, profile: &str, topology: Option<topology::Trial>) -> Result
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let (mut admin, c, _, _) = start_manager(repo, out, dir, "arm-runtime", "arm-installer")?;
     let boot = management_boot(&c)?;
-    let mut cmd = match topology.and_then(|t| t.cpu) {
+    let restricted = topology.and_then(|t| t.cpu).map(|cpu| cpu.to_string());
+    let mut cmd = match mask.or(restricted.as_deref()) {
         Some(cpu) => {
             let mut restricted = Command::new("taskset");
-            restricted.args(["--cpu-list", &cpu.to_string(), "qemu-system-aarch64"]);
+            restricted.args(["--cpu-list", cpu, "qemu-system-aarch64"]);
             restricted
         }
         None => Command::new("qemu-system-aarch64"),
@@ -171,7 +182,9 @@ fn trial(out: &Path, profile: &str, topology: Option<topology::Trial>) -> Result
             }))?,
         )?;
     }
-    let result = if let Some(t) = topology {
+    let result = if mask.is_some() {
+        fixed::capture(out, admin.0.id(), pid, &boot, launch)
+    } else if let Some(t) = topology {
         topology::observe(out, dir, pid, t.cpu, launch)
     } else {
         launch()
@@ -276,6 +289,7 @@ fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
     let profiles = match candidate {
         "burst" => ["stock", "burst"],
         "half" => ["stock", "half"],
+        "set-b" => ["set-a", "set-b"],
         "stores" => ["stock", "stores"],
         "release" => ["debug", "release"],
         _ => anyhow::bail!("unknown candidate"),
@@ -304,8 +318,13 @@ fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
         };
         let manager = row["manager"].as_str().context("manager")?;
         // Legacy burst/release captures predate the launch record.
-        if matches!(candidate, "half" | "stores") || dir.join("launch.json").try_exists()? {
+        if matches!(candidate, "half" | "stores" | "set-b")
+            || dir.join("launch.json").try_exists()?
+        {
             let submission = read("arm-submission.json")?;
+            if candidate == "set-b" {
+                fixed::verify(&dir, profile, &submission)?;
+            }
             let pid = submission["arm_pid"].as_u64().context("Arm PID")?;
             ensure!(
                 pid > 1
@@ -320,7 +339,7 @@ fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
         max[arm] = max[arm].max(row["elapsed_ns"].as_u64().context("elapsed")?);
         if profile == "stores" {
             row["stores"] = stores::report(&dir)?;
-        } else if candidate == "stores" {
+        } else if matches!(candidate, "stores" | "set-b") {
             ensure!(
                 !dir.join("stores.txt").try_exists()? && !dir.join("stores.txt.gz").try_exists()?
             );
