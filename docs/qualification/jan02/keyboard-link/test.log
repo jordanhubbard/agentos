@@ -1,0 +1,24 @@
+diag/installer.raw: OK
+diag/initrd: OK
+diag/tree/init: OK
+diag/tree/bin/agentos-install: OK
+diag/tree/bin/agentos-write: OK
+pair/installer.raw: OK
+pair/initrd: OK
+pair/tree/init: OK
+pair/tree/bin/agentos-install: OK
+pair/tree/bin/agentos-write: OK
+PASS keyboard disk, initrd, embedded binaries, linker inputs and package inventory
+PASS rejected missing C++ member
+PASS rejected changed init
+PASS rejected changed dependency digest
+PASS rejected changed frontend notice
+daemonarchy.LICENSE: OK
+libc6-dev:amd64.copyright: OK
+libc6:amd64.copyright: OK
+libgcc-15-dev:amd64.copyright: OK
+libgcc-s1:amd64.copyright: OK
+libssl3t64:amd64.copyright: OK
+libstdc++-15-dev:amd64.copyright: OK
+libzstd1:amd64.copyright: OK
+PASS existing notice directory preserved

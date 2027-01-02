@@ -1,0 +1,12 @@
+diag init
+diag bin/agentos-install
+diag bin/agentos-write
+ 0x0000000000000001 (NEEDED)             Shared library: [libcrypto.so.3]
+ 0x0000000000000001 (NEEDED)             Shared library: [libzstd.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+pair init
+pair bin/agentos-install
+pair bin/agentos-write
+ 0x0000000000000001 (NEEDED)             Shared library: [libcrypto.so.3]
+ 0x0000000000000001 (NEEDED)             Shared library: [libzstd.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
