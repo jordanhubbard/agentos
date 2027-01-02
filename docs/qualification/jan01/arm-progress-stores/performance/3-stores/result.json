@@ -1,0 +1,10 @@
+{
+  "after": 9427,
+  "before": 366,
+  "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+  "elapsed_ns": 974042883,
+  "manager": "586cbccb-2bf2-48f9-ab05-73b71825a70b",
+  "passed": true,
+  "physical": false,
+  "profile": "stores"
+}

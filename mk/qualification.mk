@@ -6320,10 +6320,11 @@ arm-progress-release-image:
 	cmp "$$root/stock/caps" "$$out/caps"; cd "$$out"; \
 	echo 'f6f9ab141bd618ed5fb34db2bb49cfc8e454f026dfde936b4aff93b630a4ab0a  port.img' | sha256sum --strict -c -
 
-test-arm-progress-period test-arm-progress-release test-arm-progress-half:
+.PHONY: collect-arm-progress-stores
+test-arm-progress-period test-arm-progress-release test-arm-progress-half collect-arm-progress-stores:
 	@set -eu; umask 077; : "$${ARM_PERIOD_OUT:?}" "$${MGMT_RESULT:?}"; \
 	mkdir -m700 "$$MGMT_RESULT"; root=$$(realpath "$$MGMT_RESULT"); \
-	case "$@" in *release) a=debug; b=release ;; *half) a=stock; b=half ;; *) a=stock; b=burst ;; esac; \
+	case "$@" in *stores) a=stock; b=stores ;; *release) a=debug; b=release ;; *half) a=stock; b=half ;; *) a=stock; b=burst ;; esac; \
 	export ARM_PERIOD_CANDIDATE=$$b; \
 	i=0; for profile in $$a $$b $$b $$a $$b $$a $$a $$b; do \
 	  i=$$((i+1)); name=$$i-$$profile; rc=0; \
@@ -6331,6 +6332,7 @@ test-arm-progress-period test-arm-progress-release test-arm-progress-half:
 	    cargo test --locked --offline -p xtask --test management -- --ignored --exact period::placement --nocapture >"$$root/$$name.log" 2>&1 || rc=$$?; \
 	  echo "$$rc" >"$$root/$$name.rc"; echo "$$name $$rc"; \
 	done; \
+	if test "$$b" = stores; then $(MAKE) GUEST_OS=none report-arm-progress-stores; exit 0; fi; \
 	timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact period::screen --nocapture; \
 	jq -e '.passed == true' "$$root/screen.json"
 
@@ -6354,3 +6356,25 @@ test-arm-progress-comparison:
 	@set -eu; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
 	timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact period::topology::comparison --nocapture >"$$log" 2>&1 || { cat "$$log"; exit 1; }; \
 	cat "$$log"; grep -qF 'test period::topology::comparison ... ok' "$$log"
+
+.PHONY: arm-progress-store-probe
+arm-progress-store-probe:
+	@set -eu; umask 077; : "$${ARM_PROBE_WORK:?}" "$${QEMU_PLUGIN_INCLUDE:?}"; \
+	pin="$(CURDIR)/docs/qualification/dec24/trace-scheduler/header.sha256"; \
+	(cd "$$QEMU_PLUGIN_INCLUDE" && sha256sum --strict -c "$$pin"); \
+	test ! -e "$$ARM_PROBE_WORK/stores.so"; \
+	$(CC) -std=c11 -Wall -Wextra -Werror -O2 -shared -fPIC -I"$$QEMU_PLUGIN_INCLUDE" \
+	  $$(pkg-config --cflags glib-2.0) docs/qualification/jan01/arm-progress-stores/probe.c \
+	  -o "$$ARM_PROBE_WORK/stores.so"
+
+.PHONY: test-arm-store-pilot
+test-arm-store-pilot:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	ARM_PERIOD_PROFILE=stores timeout -k 5 150 cargo test --locked --offline -p xtask --test management -- --ignored --exact period::placement --nocapture
+
+.PHONY: report-arm-progress-stores
+report-arm-progress-stores:
+	@test -n "$$MGMT_RESULT"
+	@set -eu; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	timeout -k 5 120 cargo test --locked --offline -p xtask --test management -- --ignored --exact period::stores::summarize --nocapture >"$$log" 2>&1 || { cat "$$log"; exit 1; }; \
+	cat "$$log"; grep -qF 'test period::stores::summarize ... ok' "$$log"

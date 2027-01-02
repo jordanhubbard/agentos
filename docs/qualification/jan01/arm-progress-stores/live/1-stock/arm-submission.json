@@ -1,0 +1,22 @@
+{
+  "after": {
+    "cpu_ns": 308803263,
+    "slices": 3007,
+    "thread": "CPU 0/TCG",
+    "tid": 3215169,
+    "wait_ns": 8035187
+  },
+  "arm_pid": 3215159,
+  "before": {
+    "cpu_ns": 59653822,
+    "slices": 469,
+    "thread": "CPU 0/TCG",
+    "tid": 3215169,
+    "wait_ns": 2158729
+  },
+  "boot": "93058679-20c0-4580-b18b-eb0b39a0e9d0",
+  "diagnostic": "Arm submission MGMT_MANAGER=93058679-20c0-4580-b18b-eb0b39a0e9d0 MGMT_REQUEST=0123456789abcdef0123456789abcdef\n",
+  "elapsed_ns": 1095252848,
+  "status": 0,
+  "stdout_bytes": 223
+}

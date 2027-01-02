@@ -1,0 +1,28 @@
+controller.elf
+  200060: b9400108     	ldr	w8, [x8]
+  2000b8: b9400108     	ldr	w8, [x8]
+  200450: 54ffff80     	b.eq	0x200440 <init+0x438>
+first.elf
+  200060: 52800042     	mov	w2, #0x2                // =2
+  2000b8: f9000293     	str	x19, [x20]
+  200450: 11000a94     	add	w20, w20, #0x2
+manager.elf
+  200060: 52800020     	mov	w0, #0x1                // =1
+  2000b8: a9008d02     	stp	x2, x3, [x8, #0x8]
+  200450: f9400108     	ldr	x8, [x8]
+second.elf
+  200060: 94000018     	bl	0x2000c0 <command>
+  2000b8: a8c17bfd     	ldp	x29, x30, [sp], #0x10
+  200450: a9419484     	ldp	x4, x5, [x4, #0x18]
+serial_pd.elf
+  200060: d13f5269     	sub	x9, x19, #0xfd4
+  2000b8: b840458d     	ldr	w13, [x12], #0x4
+  200450: b000000b     	adrp	x11, 0x201000 <_data>
+serial_virt.elf
+  200060: b940014f     	ldr	w15, [x10]
+  2000b8: 6b0d01df     	cmp	w14, w13
+  200450: 38401d00     	ldrb	w0, [x8, #0x1]!
+service.elf
+  200060: f9000109     	str	x9, [x8]
+  2000b8: 91302000     	add	x0, x0, #0xc08
+  200450: 92800167     	mov	x7, #-0xc               // =-12
