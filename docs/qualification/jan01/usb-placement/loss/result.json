@@ -1,0 +1,9 @@
+{
+  "host_pub_sha256": "a806aa12c8ff7aafde68fb443dda8cf1b684cacd38e80448ded2656ccc007580",
+  "installer_sha256": "3f20b17e8d235d1324ee10c22ddf94bd8d03420318a0909e95e7185ce6a97c8c",
+  "passed": true,
+  "physical": false,
+  "pi_executed": false,
+  "replies": 6,
+  "request": "bbca5132000000000000000000000001"
+}

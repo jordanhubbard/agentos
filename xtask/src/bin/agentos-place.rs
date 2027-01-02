@@ -69,11 +69,15 @@ fn inventory(raw: &str) -> Result<Vec<Member>> {
 
 impl Member {
     fn ssh(&self, command: &str) -> Result<String> {
+        self.ssh_bounded(command, "16")
+    }
+
+    fn ssh_bounded(&self, command: &str, seconds: &str) -> Result<String> {
         let mut child = Command::new("timeout")
             .args([
                 "-k",
                 "2",
-                "16",
+                seconds,
                 "ssh",
                 "-T",
                 "-F",
@@ -113,6 +117,7 @@ impl Member {
         let (boot, role) = reply.split_once('\n').context("missing role")?;
         ensure!(boot == self.boot, "stale manager boot");
         match role {
+            "usb-menu\n" if expected == "usb-menu" => Ok(true),
             "runtime\n" => Ok(false),
             "arm-runtime\n" | "pc-runtime\n" => Ok(role.strip_suffix('\n') == Some(expected)),
             _ => anyhow::bail!("unexpected management role"),
@@ -198,12 +203,74 @@ fn validate_request(id: &str) -> Result<()> {
     Ok(())
 }
 
+// A dedicated setup manager is never selected by runtime discovery.
+// Its single cable and current boot must be explicitly named, even when
+// the configured inventory has only one entry.
+fn usb_job(job: &str, root: &std::path::Path) -> Result<()> {
+    let boot = env::var("MGMT_MANAGER")?;
+    let request = env::var("MGMT_REQUEST")?;
+    let serial = env::var("MGMT_USB_SERIAL")?;
+    let journal = journal::Journal::usb(root, &boot, &request, &serial)?;
+    let lookup = journal.manager_request();
+    if job == "usb-history" {
+        writeln!(std::io::stdout().lock(), "{}", journal.history()?)?;
+        return Ok(());
+    }
+    let submit = job == "usb-progress";
+    if !submit {
+        journal.check_intent()?;
+    }
+    let pool = inventory(&env::var("MGMT_POOL")?)?;
+    let node = pool
+        .iter()
+        .find(|n| n.boot == boot)
+        .context("unknown manager")?;
+    ensure!(node.eligible("usb-menu")?, "wrong manager role");
+    let guard = format!(
+        r#"test "$(cat /proc/sys/kernel/random/boot_id)" = '{boot}' && test "$(cat /etc/stage)" = usb-menu && test -x /bin/aos-usb-progress"#
+    );
+    let (args, timeout) = if submit {
+        // Option 4 also reports usb-menu. Reject it before reserving work.
+        node.ssh(&guard).context("control helper unavailable")?;
+        journal.reserve()?;
+        // This helper waits up to 30 s for a fresh boot before its 10 s job.
+        (format!("--start {lookup} {serial}"), "50")
+    } else {
+        (format!("--inspect {lookup}"), "16")
+    };
+    let result = node
+        .ssh_bounded(
+            &format!("{guard} && exec /bin/aos-usb-progress {args}"),
+            timeout,
+        )
+        .and_then(|s| parse_receipt(&s, lookup, false))
+        .context("placement unconfirmed, fence and reconcile before reuse")?;
+    journal
+        .complete(&result)
+        .context("journal completion unconfirmed, do not resubmit")?;
+    writeln!(
+        std::io::stdout().lock(),
+        "{}",
+        serde_json::json!({
+            "job": job, "manager": boot, "serial": serial, "request":request, "members":pool.len(), "receipt": result
+        })
+    )
+    .context("receipt output failed, do not resubmit")?;
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let job = env::args()
         .nth(1)
-        .context("expected journal-list, arm-progress, pc99-survivor, arm-reconcile, pc99-reconcile, arm-history or pc99-history")?;
+        .context("expected journal-list, arm-progress, pc99-survivor, arm-reconcile, pc99-reconcile, arm-history, pc99-history, usb-progress, usb-reconcile or usb-history")?;
     ensure!(env::args().count() == 2, "expected a single job");
     let storage = env::var_os("MGMT_JOURNAL").map(std::path::PathBuf::from);
+    if matches!(
+        job.as_str(),
+        "usb-progress" | "usb-reconcile" | "usb-history"
+    ) {
+        return usb_job(&job, storage.as_deref().context("MGMT_JOURNAL required")?);
+    }
     if job == "journal-list" {
         let rows = journal::list(storage.as_deref().context("MGMT_JOURNAL required")?)?;
         writeln!(std::io::stdout().lock(), "{rows}")?;
