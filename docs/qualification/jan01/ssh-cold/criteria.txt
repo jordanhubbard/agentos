@@ -1,0 +1,13 @@
+Use the control-menu option 5 rehearsal at 201327104 setup bytes.
+Require a private, regular, pin-matched image. Reject the wrong pin before
+launch. Attach only new test files, never block devices. Preserve the
+ordinary 17 writer cases. Compare every byte after the KVM write. Remove
+the source image from the readback initrd. Require independent inspection
+and digest verification with a read-only attachment and refusal of a
+last-byte change. Reboot the undamaged copy via the fitted Pi control
+gateway test and bind its SSH host, setup digest and zero writable disks.
+Keep all key material private and remove scratch image copies on exit.
+No physical boot or device claim.
+Correction after baseline run: the current writer suite has 18 cases,
+including changed. Require all 18 original cases. The earlier 17-case
+count came from the historical media-readback report.

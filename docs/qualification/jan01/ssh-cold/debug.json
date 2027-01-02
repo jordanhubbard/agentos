@@ -1,0 +1,10 @@
+{
+  "direct": false,
+  "host_pub_sha256": "6d14c8badc364794435dcef2898efaccec0dba6d81e34485f5abf9ce88a3d986",
+  "installer_sha256": "7aa9cd0c731689587d548d194651ee8e9641c1c0e131f89603fa6a1556667ae7",
+  "passed": true,
+  "physical": false,
+  "pi_uart_control": true,
+  "scratch_removed": true,
+  "writable_disks": 0
+}

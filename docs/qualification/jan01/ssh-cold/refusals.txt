@@ -1,0 +1,6 @@
+Wrong setup pin
+Verified full disk SHA-256
+Verified read-only /dev/sda USB AOS-SCRATCH seq 11 bytes 201327104 SHA-256 7aa9cd0c731689587d548d194651ee8e9641c1c0e131f89603fa6a1556667ae7
+Verified read-only /dev/sda USB AOS-SCRATCH seq 11 bytes 201327104 SHA-256 7aa9cd0c731689587d548d194651ee8e9641c1c0e131f89603fa6a1556667ae7
+Stopped: SHA-256 mismatch
+Error: hash mismatch "/var/tmp/.tmp195vLi/image/host.pub"
