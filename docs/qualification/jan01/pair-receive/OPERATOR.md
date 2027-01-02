@@ -40,3 +40,14 @@ The installer exposes no SSH. To inspect a later boot through the
 independent management shells set PAIR_DEBUG_SECONDS as described
 in docs/qualification/jan01/pair-access/README.md. Keep credentials
 private. This exercise establishes no physical isolation or migration.
+
+If initial Arm admission fails, stop and preserve the private state.
+For a terminal short run with install-refusal.json use the same PAIR_STATE
+and run the following read-only check.
+
+    make -s GUEST_OS=none inspect-qemu-install-refusal
+
+Success confirms the refusal only. Keep the request fenced even if the
+check fails. Never resume this installation, delete claims or resubmit.
+For another disposable installation use a fresh state and enrollment.
+See docs/qualification/jan02/first-arm-refusal/README.md for evidence.

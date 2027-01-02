@@ -1,0 +1,7 @@
+Use received offline PC99 and Arm virt media in a fresh private state.
+Pause the real Arm target after its third reply without changing the
+manager interval or admission policy. Require failed installation, six
+validated responses, matching submission and inspection, one unconfirmed
+Arm intent, PC completion, four reaped QEMUs and no installed pair.
+A missing, substituted or contradictory record must prevent classification.
+Check a separate normal install and offline preflight. Preserve failures.

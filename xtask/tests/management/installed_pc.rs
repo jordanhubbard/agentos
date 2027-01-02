@@ -348,7 +348,7 @@ pub(super) fn run_pc(
         Ok((probe, bytes))
     };
     let reply = if journal {
-        history::submit(out, &pool, "pc99-survivor", &boot, request)?;
+        history::submit(out, &pool, "pc99-survivor", &boot, request, |run| run())?;
         inspect(&pool, &boot, request)?
     } else if scenario == Scenario::Timeout {
         // Hold the actual successful reply in the remote shell until the
@@ -518,13 +518,14 @@ pub(super) fn run_pc(
     );
     let counters = match placement {
         Err(err)
-            if matches!(
-                prior,
-                Some(restart::Prior {
-                    source: restart::Previous::Saved { .. },
-                    ..
-                })
-            ) && saved::progress::present(out)? =>
+            if (journal && out.join("arm-refusal.json").try_exists()?)
+                || (matches!(
+                    prior,
+                    Some(restart::Prior {
+                        source: restart::Previous::Saved { .. },
+                        ..
+                    })
+                ) && saved::progress::present(out)?) =>
         {
             ensure!(management_boot(&pc)? == boot && management_boot(arm)? == other);
             saved::progress::capture(dir, out, &boot, &other, arm_target.0.id(), target.0.id())?;
@@ -532,7 +533,11 @@ pub(super) fn run_pc(
             pc.deny(&pc.key, "Permission denied")?;
             history::kill_manager(&mut target, out, "pc-target")?;
             history::kill_manager(&mut manager, out, "pc-runtime")?;
-            return Err(err.context(saved::progress::Short));
+            return Err(err.context(if journal {
+                saved::progress::Short::Initial
+            } else {
+                saved::progress::Short::Saved
+            }));
         }
         other => other?,
     };
