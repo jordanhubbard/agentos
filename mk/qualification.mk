@@ -7183,3 +7183,10 @@ test-installer-offline-targets:
 	@test -n "$$RECEIVED" && test -n "$$PI_READER" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
 	/usr/bin/timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::inventory::offline_targets --nocapture
 	@test -s "$$MGMT_RESULT/keyboard/verified-pi5b.png" && jq -e '.passed and .scratch_removed and .physical == false and .targets.pi5b.payload_executed == false' "$$MGMT_RESULT/result.json"
+
+.PHONY: fetch-installer-gcc verify-installer-gcc
+fetch-installer-gcc verify-installer-gcc:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	@/usr/bin/timeout -k 10 3600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::sources::gcc::$(firstword $(subst -, ,$@)) --nocapture
+	@jq -e '.passed == true and (.packages|length)==2 and (.files|length)==17' "$$MGMT_RESULT/result.json"
+	@if test "$@" = verify-installer-gcc; then jq -e 'length == 9' "$$MGMT_RESULT/matched.json"; fi

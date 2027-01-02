@@ -1,0 +1,119 @@
+{
+  "files": {
+    "gcc-15-base_15.2.0-16ubuntu1_amd64.deb": {
+      "bytes": 39040,
+      "sha256": "5a302d705d562fb7e150415b00651c00fed58b633faadff0b332eac1b73fadb3",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/pool/main/g/gcc-15/gcc-15-base_15.2.0-16ubuntu1_amd64.deb"
+    },
+    "gcc-15_15.2.0-16ubuntu1.debian.tar.xz": {
+      "bytes": 3015048,
+      "sha256": "1c8154422ea6352d5453b1f27884a6639170d66725b7bb3e372baa1fc43b6f96",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/pool/main/g/gcc-15/gcc-15_15.2.0-16ubuntu1.debian.tar.xz"
+    },
+    "gcc-15_15.2.0-16ubuntu1.dsc": {
+      "bytes": 47488,
+      "sha256": "4effae608555a1ac18393b059270c1d3c27ca3d05accaa528babe40cd22c0ade",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/pool/main/g/gcc-15/gcc-15_15.2.0-16ubuntu1.dsc"
+    },
+    "gcc-15_15.2.0.orig.tar.gz": {
+      "bytes": 105962230,
+      "sha256": "3063dafdeed9fb9565f099b2560379bce08dae2b461ed4e30dd8d999f5f5747c",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/pool/main/g/gcc-15/gcc-15_15.2.0.orig.tar.gz"
+    },
+    "gcc-16-base_16-20260322-1ubuntu1.1_amd64.deb": {
+      "bytes": 38432,
+      "sha256": "8a023eac6371ce5e088911eeccf40b185c99b769bb9c44c498d877781cda716d",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/pool/main/g/gcc-16/gcc-16-base_16-20260322-1ubuntu1.1_amd64.deb"
+    },
+    "gcc-16_16-20260322-1ubuntu1.1.debian.tar.xz": {
+      "bytes": 629884,
+      "sha256": "ccb8cce02d97ab8aaddae055fc3ac388df039f321a5a5bc8ec38086f52c4d2e3",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/pool/main/g/gcc-16/gcc-16_16-20260322-1ubuntu1.1.debian.tar.xz"
+    },
+    "gcc-16_16-20260322-1ubuntu1.1.dsc": {
+      "bytes": 52878,
+      "sha256": "6bc02ab6493c569ebd0f468600dfa7a16bb16e7e0aca56e8ecb9863fe1f8f1d5",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/pool/main/g/gcc-16/gcc-16_16-20260322-1ubuntu1.1.dsc"
+    },
+    "gcc-16_16-20260322.orig.tar.gz": {
+      "bytes": 101830903,
+      "sha256": "7be0bbf2ed1797e31161993ea641331d230b9b95f1ca263e7e840a5843b61a4a",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/pool/main/g/gcc-16/gcc-16_16-20260322.orig.tar.gz"
+    },
+    "libgcc-15-dev_15.2.0-16ubuntu1_amd64.deb": {
+      "bytes": 2866236,
+      "sha256": "32fa5bde1891f46fd4f422e466c863fb78e834b634e1aa08211c8eea68870af5",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/pool/main/g/gcc-15/libgcc-15-dev_15.2.0-16ubuntu1_amd64.deb"
+    },
+    "libgcc-s1_16-20260322-1ubuntu1.1_amd64.deb": {
+      "bytes": 80306,
+      "sha256": "834fc1d3daaf53ed5dda13a9ac16695f48cc54797557dbb86db90db64e4f7c5e",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/pool/main/g/gcc-16/libgcc-s1_16-20260322-1ubuntu1.1_amd64.deb"
+    },
+    "libstdc++-15-dev_15.2.0-16ubuntu1_amd64.deb": {
+      "bytes": 2920128,
+      "sha256": "9a400597b1db45cf51238c9eb556e211ec092d363cfb7ebebac627750ba56433",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/pool/main/g/gcc-15/libstdc++-15-dev_15.2.0-16ubuntu1_amd64.deb"
+    },
+    "resolute-amd64.xz": {
+      "bytes": 1480032,
+      "sha256": "ed9ac41cb263efaecc5a06a0742dc56570e2fb5ff94c4f2e4b2fbdcddd73cf24",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/dists/resolute/main/binary-amd64/Packages.xz"
+    },
+    "resolute-updates-amd64.xz": {
+      "bytes": 1093632,
+      "sha256": "ed1bd94c89b0fd9f1e978606d92fefd682cba79382663e619eeb32c7ad5c2411",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/dists/resolute-updates/main/binary-amd64/Packages.xz"
+    },
+    "resolute-updates.release": {
+      "bytes": 137401,
+      "sha256": "14456a7c452690bdca65cda46f8c0a200b94874c8a3ce900e54e7ff0f8c24633",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/dists/resolute-updates/InRelease"
+    },
+    "resolute-updates.xz": {
+      "bytes": 425560,
+      "sha256": "f06065556431789cd2a9df292ea6a83110713b99e1e1cda5f8c967e6e444b352",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/dists/resolute-updates/main/source/Sources.xz"
+    },
+    "resolute.release": {
+      "bytes": 135549,
+      "sha256": "45f95ce276cdba3e41870516a130e03c58b8b7a79e9546b0efe9e526d255740c",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/dists/resolute/InRelease"
+    },
+    "resolute.xz": {
+      "bytes": 1001572,
+      "sha256": "dce0fc8e2a473b26f729b1204fd4c12ae068428f743f96761392a059ab7bbfcd",
+      "url": "https://snapshot.ubuntu.com/ubuntu/20270101T070000Z/dists/resolute/main/source/Sources.xz"
+    }
+  },
+  "packages": {
+    "gcc-15": {
+      "debs": {
+        "gcc-15-base": "gcc-15-base_15.2.0-16ubuntu1_amd64.deb",
+        "libgcc-15-dev": "libgcc-15-dev_15.2.0-16ubuntu1_amd64.deb",
+        "libstdc++-15-dev": "libstdc++-15-dev_15.2.0-16ubuntu1_amd64.deb"
+      },
+      "members": [
+        "gcc-15_15.2.0.orig.tar.gz",
+        "gcc-15_15.2.0-16ubuntu1.debian.tar.xz",
+        "gcc-15_15.2.0-16ubuntu1.dsc"
+      ],
+      "source_version": "15.2.0-16ubuntu1",
+      "suite": "resolute"
+    },
+    "gcc-16": {
+      "debs": {
+        "gcc-16-base": "gcc-16-base_16-20260322-1ubuntu1.1_amd64.deb",
+        "libgcc-s1": "libgcc-s1_16-20260322-1ubuntu1.1_amd64.deb"
+      },
+      "members": [
+        "gcc-16_16-20260322.orig.tar.gz",
+        "gcc-16_16-20260322-1ubuntu1.1.debian.tar.xz",
+        "gcc-16_16-20260322-1ubuntu1.1.dsc"
+      ],
+      "source_version": "16-20260322-1ubuntu1.1",
+      "suite": "resolute-updates"
+    }
+  },
+  "passed": true
+}

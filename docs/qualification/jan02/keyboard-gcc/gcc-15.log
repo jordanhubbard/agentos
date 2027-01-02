@@ -1,0 +1,13 @@
+dpkg-source: info: verifying /var/tmp/aos-integration.LLhOePPV/link/gcc/offline/archives/gcc-15_15.2.0-16ubuntu1.dsc
+dpkg-source: info: skipping absent keyring /usr/share/keyrings/debian-keyring.pgp
+dpkg-source: info: skipping absent keyring /usr/share/keyrings/debian-tag2upload.pgp
+dpkg-source: info: skipping absent keyring /usr/share/keyrings/debian-nonupload.pgp
+dpkg-source: info: skipping absent keyring /usr/share/keyrings/debian-maintainers.pgp
+dpkg-source: info: using keyring /usr/share/keyrings/ubuntu-archive-keyring.gpg
+gpgv: Signature made Sun Mar 22 03:10:03 2026 PDT
+gpgv:                using RSA key 568BF22A66337CBFC9A6B9B72C83DBC8E9BD0E37
+gpgv: Can't check signature: No public key
+dpkg-source: warning: cannot verify inline signature for /var/tmp/aos-integration.LLhOePPV/link/gcc/offline/archives/gcc-15_15.2.0-16ubuntu1.dsc: no acceptable signature found
+dpkg-source: info: extracting gcc-15 in /var/tmp/aos-integration.LLhOePPV/link/gcc/offline/.tmpfhFcQN/gcc-15
+dpkg-source: info: unpacking gcc-15_15.2.0.orig.tar.gz
+dpkg-source: info: unpacking gcc-15_15.2.0-16ubuntu1.debian.tar.xz
