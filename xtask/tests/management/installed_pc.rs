@@ -1161,3 +1161,36 @@ fn replay_pending(dir: &Path) -> Result<Recovery> {
     ensure!(replay_snapshots(dir, true).is_err());
     Ok(last)
 }
+
+#[test]
+fn installed_pair_refusals() -> Result<()> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan01/installed-usb-pair/timeout");
+    let outcome: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("result.json"))?)?;
+    let targets: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("targets.json"))?)?;
+    let late = replay_snapshots(&dir, true)?;
+    ensure!(
+        outcome["passed"] == false
+            && targets["status"] == 124
+            && targets["stdout_bytes"] == 0
+            && targets["submit_us"] == late.timeout
+    );
+    ensure!(replay_recovery(&dir).is_err());
+    let short = dir.with_file_name("short");
+    let submission: serde_json::Value =
+        serde_json::from_slice(&fs::read(short.join("arm-submission.json"))?)?;
+    let failure: serde_json::Value = serde_json::from_slice(&fs::read(short.join("result.json"))?)?;
+    let diagnostic = submission["diagnostic"].as_str().context("diagnostic")?;
+    ensure!(
+        submission["status"] == 1
+            && submission["stdout_bytes"] == 0
+            && diagnostic.contains("short before=97 after=2671) interval_ns=500147162")
+            && diagnostic.contains("placement unconfirmed")
+            && failure["passed"] == false
+            && failure["error"]
+                .as_str()
+                .context("short run")?
+                .ends_with(diagnostic)
+    );
+    Ok(())
+}

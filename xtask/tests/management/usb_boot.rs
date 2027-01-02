@@ -9,7 +9,7 @@ mod ssh_fit;
 #[path = "stay.rs"]
 mod stay;
 #[path = "usb_progress.rs"]
-mod usb_progress;
+pub(super) mod usb_progress;
 use std::os::unix::net::UnixStream;
 
 fn install(
@@ -1662,7 +1662,11 @@ fn exercise_link(c: &Client, out: &Path, monitor: &mut UnixStream) -> Result<()>
 }
 
 fn stage_enrolled(root: &Path, image: &Path) -> Result<(String, String)> {
-    let (source, host) = stage_pinned(root, image, "INSTALLER")?;
+    stage_enrolled_from(root, image, "INSTALLER")
+}
+
+fn stage_enrolled_from(root: &Path, image: &Path, prefix: &str) -> Result<(String, String)> {
+    let (source, host) = stage_pinned(root, image, prefix)?;
     if env::var_os("SSH_RECHECK_FIT").is_none() {
         return Ok((source, host));
     }

@@ -469,38 +469,58 @@ fn framing() -> Result<()> {
 #[test]
 #[ignore = "requires private setup disk and QEMU KVM"]
 fn keyboard() -> Result<()> {
-    report("MGMT_RESULT", |out| install(out, false, None))
+    report("MGMT_RESULT", |out| install(out, Install::Arm))
 }
 
 #[test]
 #[ignore = "requires private primary installer and both runtime managers"]
 fn pair() -> Result<()> {
-    report("MGMT_RESULT", |out| install(out, true, None))
+    report("MGMT_RESULT", |out| install(out, Install::Pair))
+}
+
+#[test]
+#[ignore = "keyboard installed pair and a separate fitted SSH setup disk"]
+fn usb_pair() -> Result<()> {
+    report("MGMT_RESULT", |out| install(out, Install::UsbPair))
 }
 
 #[test]
 #[ignore = "requires private keyboard media and disposable manager VMs"]
 fn manager_loss() -> Result<()> {
     report("MGMT_RESULT", |out| {
-        install(out, true, Some(Policy::Observe))
+        install(out, Install::Loss(Policy::Observe))
     })
 }
 
 #[test]
 #[ignore = "local pidfd fence on private QEMU children"]
 fn auto_fence() -> Result<()> {
-    report("MGMT_RESULT", |out| install(out, true, Some(Policy::Fence)))
+    report("MGMT_RESULT", |out| {
+        install(out, Install::Loss(Policy::Fence))
+    })
 }
 
 #[test]
 #[ignore = "kill only the owned bridge during active Arm placement"]
 fn bridge_loss() -> Result<()> {
     report("MGMT_RESULT", |out| {
-        install(out, true, Some(Policy::Bridge))
+        install(out, Install::Loss(Policy::Bridge))
     })
 }
 
-fn install(out: &Path, paired: bool, policy: Option<Policy>) -> Result<()> {
+enum Install {
+    Arm,
+    Pair,
+    UsbPair,
+    Loss(Policy),
+}
+
+fn install(out: &Path, plan: Install) -> Result<()> {
+    let paired = !matches!(plan, Install::Arm);
+    let policy = match plan {
+        Install::Loss(p) => Some(p),
+        _ => None,
+    };
     let crash = policy.is_some();
     let tmp = tempfile::tempdir_in("/var/tmp")?;
     let dir = tmp.path();
@@ -529,6 +549,9 @@ fn install(out: &Path, paired: bool, policy: Option<Policy>) -> Result<()> {
     let disk = dir.join("disk.raw");
     installed_arm::verify(&held[0], &dir.join("pc99"), installed_pc::DISK)?;
     installed_arm::verify(&held[1], &dir.join("arm-virt"), arm)?;
+    if matches!(plan, Install::UsbPair) {
+        record_identity(&screens, dir, "pc99", "arm-virt")?;
+    }
     fs::rename(dir.join("arm-virt"), &disk)?;
     let runtime = out.join("runtime");
     fs::create_dir(&runtime)?;
@@ -601,6 +624,18 @@ fn install(out: &Path, paired: bool, policy: Option<Policy>) -> Result<()> {
             installed_pc::DISK,
         )?;
         installed_arm::verify(&held[1], &cold.path().join("disk.raw"), arm)?;
+        if matches!(plan, Install::UsbPair) {
+            let disk = cold.path().join("disk.raw");
+            let usb = usb_boot::usb_progress::installed(&out.join("usb"), &disk, &held[1])?;
+            ensure!(managers.insert(usb), "reused USB manager");
+            installed_arm::verify(
+                &held[0],
+                &cold.path().join("installed.raw"),
+                installed_pc::DISK,
+            )?;
+            installed_arm::verify(&held[1], &disk, arm)?;
+            record_identity(&cold_out, cold.path(), "installed.raw", "disk.raw")?;
+        }
         cold.close()?;
     }
     check(&image, &installer)?;
@@ -621,6 +656,21 @@ fn install(out: &Path, paired: bool, policy: Option<Policy>) -> Result<()> {
 fn placement_replay() -> Result<()> {
     let root =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/qualification/jan01/primary-placement");
+    replay_pair(&root)?;
+    Ok(())
+}
+
+fn record_identity(out: &Path, dir: &Path, pc: &str, arm: &str) -> Result<()> {
+    let ids = json!({
+        "pc": installed_arm::identity(&dir.join(pc))?,
+        "arm": installed_arm::identity(&dir.join(arm))?
+    });
+    ensure!(ids["pc"] != ids["arm"]);
+    fs::write(out.join("identity.json"), serde_json::to_vec(&ids)?)?;
+    Ok(())
+}
+
+fn replay_pair(root: &Path) -> Result<std::collections::BTreeSet<String>> {
     let mut boots = std::collections::BTreeSet::new();
     let mut requests = std::collections::BTreeSet::new();
     for (stage, lost) in [("runtime", false), ("second", true)] {
@@ -721,5 +771,83 @@ fn placement_replay() -> Result<()> {
             ensure!(verify_wire(&run, &corrupt, true).is_err());
         }
     }
+    Ok(boots)
+}
+
+fn same_pair(
+    first: &serde_json::Value,
+    last: &serde_json::Value,
+    usb: &serde_json::Value,
+) -> Result<()> {
+    for name in ["arm", "pc"] {
+        let _: [u64; 2] = serde_json::from_value(first[name].clone())?;
+    }
+    ensure!(first == last && first["arm"] == *usb && first["pc"] != *usb);
+    Ok(())
+}
+
+#[test]
+fn installed_usb_replay() -> Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan01/installed-usb-pair/live");
+    let read = |name: &str| -> Result<serde_json::Value> {
+        Ok(serde_json::from_slice(&fs::read(root.join(name))?)?)
+    };
+    let start = read("keyboard/identity.json")?;
+    let end = read("second/identity.json")?;
+    let link = read("usb/identity.json")?;
+    same_pair(&start, &end, &link)?;
+    ensure!(same_pair(&start, &end, &start["pc"]).is_err());
+    let mut swapped = end.clone();
+    swapped["pc"] = link.clone();
+    ensure!(same_pair(&start, &swapped, &link).is_err());
+
+    let summary = read("result.json")?;
+    let keyboard = read("keyboard/result.json")?;
+    let kit = include_str!("../../../docs/qualification/jan01/primary-install/SHA256SUMS");
+    let installer = kit.lines().next().unwrap().split_once("  ").unwrap().0;
+    ensure!(
+        summary["passed"] == true
+            && summary["physical"] == false
+            && summary["same_disks"] == true
+            && summary["withheld_reconciled"] == true
+            && summary["pc_boot"] == true
+            && summary["arm_replies"] == 14
+            && summary["installer"] == installer
+            && keyboard["installer"] == installer
+            && keyboard["passed"] == true
+            && keyboard["physical"] == false
+    );
+    let targets = keyboard["targets"]
+        .as_array()
+        .ok_or_else(|| anyhow::anyhow!("targets"))?;
+    ensure!(targets.len() == 2);
+    for (row, (name, field, size, hash)) in targets.iter().zip([
+        ("pc99", "pc", installed_arm::PC_BYTES, installed_pc::DISK),
+        (
+            "arm-virt",
+            "arm",
+            installed_arm::SIZE,
+            pin("qemu_virt_aarch64.raw"),
+        ),
+    ]) {
+        ensure!(
+            row["board"] == name
+                && row["bytes"] == size
+                && row["cancel_wr_bytes"] == 0
+                && row["read"].as_u64().is_some_and(|v| v >= size * 3)
+                && row["written"].as_u64().is_some_and(|v| v > 0)
+                && row["sha256"] == hash
+                && summary[field] == hash
+        );
+    }
+    let mut boots = replay_pair(&root)?;
+    let job = read("usb/submitted.json")?;
+    let fifth = job["manager"]
+        .as_str()
+        .ok_or_else(|| anyhow::anyhow!("missing USB boot"))?;
+    ensure!(
+        fifth.len() == 36 && boots.insert(fifth.to_owned()) && summary["managers"] == json!(boots)
+    );
     Ok(())
 }

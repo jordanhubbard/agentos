@@ -173,6 +173,13 @@ pub(super) fn verify(held: &File, path: &Path, pin: &str) -> Result<()> {
     check(path, pin)
 }
 
+// Diagnostic identifiers within one private run, never persistent disk IDs.
+pub(super) fn identity(path: &Path) -> Result<[u64; 2]> {
+    let m = fs::symlink_metadata(path)?;
+    ensure!(m.is_file());
+    Ok([m.dev(), m.ino()])
+}
+
 pub(super) fn install(repo: &Path, out: &Path, dir: &Path) -> Result<(File, &'static str, String)> {
     prepare_inputs(dir)?;
     let pin = include_str!("../../../boards/qemu-aarch64/admission.sha256")

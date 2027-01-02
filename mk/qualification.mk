@@ -6222,3 +6222,12 @@ test-control-usb-manager-loss:
 	@jq -e '.passed and .automatic_fence and .unconfirmed and .replies == 3 and .reap_us < 2000000 and .physical == false' "$$MGMT_RESULT/result.json"
 	@cmp "$$MGMT_RESULT/reserved.json" "$$MGMT_RESULT/after.json"
 	@cmp "$$MGMT_RESULT/observed.tx" "$$MGMT_RESULT/wire.tx"
+
+.PHONY: test-installed-usb-pair
+test-installed-usb-pair: export SSH_RECHECK_FIT := 1
+test-installed-usb-pair: check-installer-admission-local
+	@test -n "$$PRIMARY_OUT" && test -n "$$USB_INSTALLER_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	/usr/bin/timeout -k 10 780 cargo test --locked --offline -p xtask --test management -- --ignored --exact primary::usb_pair --nocapture
+	@jq -e '.passed and .same_disks and .pc_boot and .withheld_reconciled and (.managers|length)==5 and .physical == false' "$$MGMT_RESULT/result.json"
+	@jq -e '.passed and .replies == 6 and .physical == false and .pi_executed == false' "$$MGMT_RESULT/usb/result.json"
+	@jq -e '.historical and .intent.job=="usb-progress" and .intent.manager_request==.receipt.request' "$$MGMT_RESULT/usb/history.json"
