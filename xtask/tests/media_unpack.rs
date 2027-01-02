@@ -151,3 +151,32 @@ fn validate_before_publication() -> anyhow::Result<()> {
     assert!(!sized(&pin, fitted).status.success());
     Ok(())
 }
+
+#[test]
+fn transfer_capacity_boundaries() {
+    use xtask::media_transfer::{capacities, receive_sized};
+    const PC: u64 = 66 << 20;
+    const PI: u64 = 96 << 20;
+    const MAX: u64 = 128 << 30;
+    for (pc, pi) in [(PC, PI), (PC + 512, PI + 512), (MAX, MAX)] {
+        assert_eq!(capacities(pc, pi).unwrap(), (pc, pi));
+    }
+    for bad in [0, PC - 512, PC + 1, MAX + 512, u64::MAX] {
+        assert!(capacities(bad, PI).is_err());
+    }
+    for bad in [0, PC, PI - 512, PI + 1, MAX + 512, u64::MAX] {
+        assert!(capacities(PC, bad).is_err());
+    }
+    // A bad setup size must fail before opening any component.
+    for bad in [
+        0,
+        PI,
+        (128 << 20) - 512,
+        (128 << 20) + 1,
+        MAX + 512,
+        u64::MAX,
+    ] {
+        let err = receive_sized(std::path::Path::new(""), "", (PC, PI), bad, None).unwrap_err();
+        assert_eq!(err.to_string(), "invalid setup capacity");
+    }
+}

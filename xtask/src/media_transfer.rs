@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Verify a private keyboard-only transfer before exposing any raw file.
+pub use crate::media_capacity::valid_capacity;
 use anyhow::{ensure, Result};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -57,8 +58,16 @@ pub fn private_parent(output: &Path) -> Result<&Path> {
 }
 
 pub fn capacities(pc: u64, pi: u64) -> Result<(u64, u64)> {
-    ensure!((66 << 20..=128u64 << 30).contains(&pc) && pc.is_multiple_of(512));
-    ensure!((96 << 20..=128u64 << 30).contains(&pi) && pi.is_multiple_of(512));
+    // These CLI diagnostics originally came from anyhow's expression rendering.
+    // Preserve them verbatim for existing callers.
+    ensure!(
+        valid_capacity(pc, 66 << 20),
+        "Condition failed: `(66 << 20..=128u64 << 30).contains(&pc) && pc.is_multiple_of(512)`"
+    );
+    ensure!(
+        valid_capacity(pi, 96 << 20),
+        "Condition failed: `(96 << 20..=128u64 << 30).contains(&pi) && pi.is_multiple_of(512)`"
+    );
     Ok((pc, pi))
 }
 
@@ -175,10 +184,7 @@ pub fn receive_sized(
     setup: u64,
     selection: Option<(&str, &Path)>,
 ) -> Result<[String; 3]> {
-    ensure!(
-        (BASE..=128u64 << 30).contains(&setup) && setup.is_multiple_of(512),
-        "invalid setup capacity"
-    );
+    ensure!(valid_capacity(setup, BASE), "invalid setup capacity");
     let sizes = capacities(sizes.0, sizes.1)?;
     let scratch = tempfile::tempdir()?;
     let Some((target, output)) = selection else {

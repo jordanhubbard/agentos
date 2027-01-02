@@ -9,7 +9,7 @@ const SECTORS: u64 = 258048;
 
 pub(crate) fn capacity(size: u64) -> Result<()> {
     ensure!(
-        (BASE..=128u64 << 30).contains(&size) && size.is_multiple_of(512),
+        xtask::media_transfer::valid_capacity(size, BASE),
         "setup capacity must be 128 MiB to 128 GiB in whole 512-byte sectors"
     );
     Ok(())
