@@ -1,0 +1,19 @@
+{
+  "base_sha256": "bff2299fdef91b3b7573da575e20949de2e6a63d9dbd9bc448e2d38483de49e9",
+  "diagnostic_only": true,
+  "host_pub_sha256": "8e4303e7d1f0a9bcba4618c7b5fa3a14e29cfe6e8b806f457e1acfe089a1cce6",
+  "installed_ssh": false,
+  "installer": "/var/tmp/aos-drivers.4NUckS3M/ssh-output/ssh-setup.raw",
+  "operator_check": "/var/tmp/aos-drivers.4NUckS3M/ssh-output/write/operator.json",
+  "passed": true,
+  "pc99_sha256": "acaa37822a5855eb75b433da7246b560def9a3831fdeeadf7dc05318e5845d4a",
+  "pc_observer": "/var/tmp/aos-drivers.4NUckS3M/ssh-output/write/observer.json",
+  "physical": false,
+  "pi5b_sha256": "de28968ffd5ac0126750acdcb785d4404adb507ce32971b3c3d31665dde18c2f",
+  "pi_executed": false,
+  "pi_uart_control": false,
+  "provision": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/provision-vgW2eR/result.json",
+  "schema": 1,
+  "setup_bytes": 268435968,
+  "sha256": "4c448b44cbcb48e5720c381059f79005495ccdc155401437c4c0f7deb15f2266"
+}

@@ -5067,6 +5067,13 @@ qualification-management-pc-single-screen:
 qualification-management-late:
 	MGMT_RESULT="$${MGMT_RESULT:?set MGMT_RESULT}" timeout -k 5 100 cargo test --locked --offline -p xtask --test management -- --ignored --exact reboot::fragments --nocapture
 
+.PHONY: installer-drivers test-installer-drivers
+installer-drivers:
+	$(MAKE) -C tools/management installer-drivers
+
+test-installer-drivers:
+	$(MAKE) -C tools/management test-installer-drivers
+
 .PHONY: install-media
 install-media:
 	cargo xtask install-media

@@ -1,0 +1,30 @@
+cargo xtask install-media
+warning: function `qualification_failure_serial` is never used
+   --> xtask/src/qualification/trace_series.rs:523:4
+    |
+523 | fn qualification_failure_serial<'a>(log: &'a str, failure: &str) -> Option<&'a str> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `batch_minima` is never used
+   --> xtask/src/qualification/trace_post.rs:195:15
+    |
+195 | pub(super) fn batch_minima(key: &TimingKey, floor: &[u32]) -> (Option<u32>, Option<u32>) {
+    |               ^^^^^^^^^^^^
+
+warning: `xtask` (lib) generated 2 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running `_build/cargo/debug/xtask install-media`
+agentOS  |  Diagnostic boot media
+
+  1  Prepare HP UEFI and Raspberry Pi 5B images
+  2  Include a 128 MiB x86-64 UEFI keyboard installer
+  3  Include a keyboard installer sized for a separate USB drive
+  4  Build a private x86-64 UEFI SSH installer for a separate USB drive
+  5  Private SSH installer with Pi 5B UART control (trusted cable only)
+  q  Quit
+
+Creates new files only. No physical write or cluster installation.
+Choice [q]: Error: incomplete or oversized response
+make: *** [mk/qualification.mk:5072: install-media] Error 1
