@@ -256,6 +256,7 @@ fn screen_captures<const N: usize>(
     let names = drivers.iter().map(|(name, _)| *name);
     let five_control = names.clone().eq(["five", "trio"]) || names.clone().eq(["five", "half"]);
     let trio_control = names.clone().eq(["trio", "fifo16"]);
+    let fifo_control = names.clone().eq(["fifo25", "fifohalf"]);
     let mid_control =
         matches!(drivers.as_slice(), [("frame25", _), (variant, _)] if mid_variant(variant));
     let frame_control = names.clone().eq(["framegroup", "deepgroup", "serial20"])
@@ -451,6 +452,7 @@ fn screen_captures<const N: usize>(
                 || (frame_control && driver == "framegroup")
                 || (five_control && driver == "five")
                 || (mid_control && driver == "frame25")
+                || (fifo_control && driver == "fifo25")
                 || (trio_control && driver == "trio")
             {
                 controls.push((id, key));
@@ -499,7 +501,9 @@ fn screen_captures<const N: usize>(
     for (id, key) in candidates {
         for (control, baseline) in &controls {
             let comparison = stock_comparison(baseline, &key);
-            let tag = if mid_control {
+            let tag = if fifo_control {
+                "FIFO25_COMPARISON"
+            } else if mid_control {
                 "MID_COMPARISON"
             } else if trio_control {
                 "TRIO_COMPARISON"
@@ -2754,7 +2758,15 @@ fn check_refill_pilot(serial: &str, marker: &str) -> Result<()> {
 fn mid_variant(name: &str) -> bool {
     matches!(
         name,
-        "fifo32" | "fifo25" | "all25" | "serial17" | "serial32" | "midfifo" | "midcarry" | "rq20"
+        "fifohalf"
+            | "fifo32"
+            | "fifo25"
+            | "all25"
+            | "serial17"
+            | "serial32"
+            | "midfifo"
+            | "midcarry"
+            | "rq20"
     )
 }
 
@@ -2898,6 +2910,10 @@ fn normalize_pilot(serial: &str, profile: &str) -> Result<String> {
         ),
         "serial17" => (
             TRACE_BOUND.replace("2000/50000", "1000/25000 680/17000 2000/50000"),
+            TRACE_REFILLS.to_owned(),
+        ),
+        "fifohalf" => (
+            TRACE_BOUND.replace("2000/50000", "1000/25000 500/12500 1000/25000"),
             TRACE_REFILLS.to_owned(),
         ),
         "all25" | "fifo25" => (

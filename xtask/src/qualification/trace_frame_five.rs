@@ -127,8 +127,9 @@ const MID_RUNS: [&str; 8] = [
 
 use crate::cmd_test::qualification::trace_series::{
     period_dir, ALL25_IMAGE, ALL25_RX, FIFO25_IMAGE, FIFO25_RX, FIFO32_IMAGE, FIFO32_RX,
-    MIDCARRY_IMAGE, MIDCARRY_RX, MIDFIFO_IMAGE, MIDFIFO_RX, RQ20_IMAGE, RQ20_RX, SERIAL17_IMAGE,
-    SERIAL17_RX, SERIAL32_IMAGE, SERIAL32_RX, SHARED_CARRY_IMAGE, SHARED_CARRY_RX,
+    FIFOHALF_IMAGE, FIFOHALF_RX, MIDCARRY_IMAGE, MIDCARRY_RX, MIDFIFO_IMAGE, MIDFIFO_RX,
+    RQ20_IMAGE, RQ20_RX, SERIAL17_IMAGE, SERIAL17_RX, SERIAL32_IMAGE, SERIAL32_RX,
+    SHARED_CARRY_IMAGE, SHARED_CARRY_RX,
 };
 const CARRY_REQUESTER: &str = "ecb9cb364429ca5a592a14d8f719d9d1f9f342422b215bdf38ff07c158a9c053";
 const CARRY_RX_REQUESTER: &str = "586557ae09c36f2a6cd9d48a9bf9661d4b88e3f2c3d4516093ea7dda711eb407";
@@ -143,6 +144,16 @@ const MIDCARRY_RUNS: [&str; 8] = [
     "restored",
 ];
 const FIFO_SERVICE: &str = "a724e2b898e3a693507882e52936251edaacd9ae7ab18a38186fc5757949fc07";
+const FIFOHALF_RUNS: [&str; 8] = [
+    "fifohalf-1",
+    "fifo25-1",
+    "fifo25-2",
+    "fifohalf-2",
+    "fifohalf-3",
+    "fifo25-3",
+    "rx",
+    "restored",
+];
 const FIFO32_RUNS: [&str; 8] = [
     "fifo32-1", "mid-1", "mid-2", "fifo32-2", "fifo32-3", "mid-3", "rx", "restored",
 ];
@@ -201,11 +212,18 @@ fn check_rotation(root: &Path, order: [&str; 8], rx_image: &str) -> Result<()> {
             _ if name.starts_with("midcarry-") => {
                 (MIDCARRY_IMAGE, (CARRY_REQUESTER, TIMED.1, TIMED.2))
             }
-            "rx" if order == MIDFIFO_RUNS || order == FIFO25_RUNS || order == FIFO32_RUNS => {
+            "rx" if order == MIDFIFO_RUNS
+                || order == FIFO25_RUNS
+                || order == FIFO32_RUNS
+                || order == FIFOHALF_RUNS =>
+            {
                 (rx_image, (rx.0, rx.1, FIFO_SERVICE))
             }
             "rx" => (rx_image, rx),
             _ if name.starts_with("midfifo-") => (MIDFIFO_IMAGE, (TIMED.0, TIMED.1, FIFO_SERVICE)),
+            _ if name.starts_with("fifohalf-") => {
+                (FIFOHALF_IMAGE, (TIMED.0, TIMED.1, FIFO_SERVICE))
+            }
             _ if name.starts_with("fifo25-") => (FIFO25_IMAGE, (TIMED.0, TIMED.1, FIFO_SERVICE)),
             _ if name.starts_with("fifo32-") => (FIFO32_IMAGE, (TIMED.0, TIMED.1, FIFO_SERVICE)),
             _ if name.starts_with("rq20-") => (RQ20_IMAGE, TIMED),
@@ -255,6 +273,12 @@ fn remember_rotation(
     seen: &mut BTreeSet<CaptureKey>,
 ) -> Result<()> {
     for name in &order[..6] {
+        // This archived boot expired. It has no complete timing key.
+        if order == &FIFO32_RUNS && *name == "fifo32-3" {
+            let raw = read_receipt(&prior.join("paired"), name, 2)?;
+            ensure!(crate::cmd_test::qualification::trace_series::drain_failure(&raw).is_some());
+            continue;
+        }
         let raw = read_receipt(&prior.join("paired"), name, 0)?;
         remember_capture(seen, driver_measurements(&raw)?.1, framed_serial(&raw)?)?;
     }
@@ -402,6 +426,35 @@ fn pressure_same_generation() -> Result<()> {
     ticks[99] = 10;
     batch.1.pop();
     ensure!(pressure(&ticks, &direct, &batch).is_err());
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires fifohalf rotation"]
+fn fifohalf_rotation() -> Result<()> {
+    compare_mid(
+        "fifohalf",
+        FIFOHALF_RUNS,
+        FIFOHALF_IMAGE,
+        FIFOHALF_RX,
+        "FIFOHALF_SCREEN",
+    )
+}
+
+#[test]
+fn serial_half_period_requires_both_settings() -> Result<()> {
+    let root = period_dir("fifohalf");
+    check_rotation(&root, FIFOHALF_RUNS, FIFOHALF_RX)?;
+    for name in ["fifohalf-1", "rx"] {
+        let raw = read_receipt(&root.join("paired"), name, 0)?;
+        let (serial, verify) = schedule_sample(&raw, name)?;
+        verify(serial, "fifohalf")?;
+        ensure!(verify(serial, "fifo25").is_err());
+        for wrong in ["500/25000", "1000/12500", "501/12500"] {
+            let changed = serial.replace("500/12500", wrong);
+            ensure!(serial != changed && verify(&changed, "fifohalf").is_err());
+        }
+    }
     Ok(())
 }
 
@@ -615,7 +668,11 @@ fn mid_history(profile: &str, order: [&str; 8]) -> Result<BTreeSet<CaptureKey>> 
     let prior = period_dir("frame-mid");
     mid_builds(&prior)?;
     remember_rotation(&prior, &MID_RUNS, &mut seen)?;
-    if order == MIDCARRY_RUNS || order == RQ20_RUNS || order == FIFO25_RUNS || order == FIFO32_RUNS
+    if order == MIDCARRY_RUNS
+        || order == RQ20_RUNS
+        || order == FIFO25_RUNS
+        || order == FIFO32_RUNS
+        || order == FIFOHALF_RUNS
     {
         remember_rotation(&period_dir("midcarry/shared"), &MIDCARRY_RUNS, &mut seen)?;
     }
@@ -628,6 +685,7 @@ fn mid_history(profile: &str, order: [&str; 8]) -> Result<BTreeSet<CaptureKey>> 
         ("midcarry", MIDCARRY_RUNS, MIDCARRY_RX),
         ("rq20", RQ20_RUNS, RQ20_RX),
         ("fifo25", FIFO25_RUNS, FIFO25_RX),
+        ("fifo32", FIFO32_RUNS, FIFO32_RX),
     ] {
         if profile == name {
             break;
@@ -643,10 +701,15 @@ fn compare_mid(profile: &str, order: [&str; 8], image: &str, rx: &str, gate: &st
     let root = PathBuf::from(std::env::var("SCHED_WORK")?);
     check_rotation(&root, order, rx)?;
     let mut seen = mid_history(profile, order)?;
+    let (baseline, pin) = if order == FIFOHALF_RUNS {
+        ("fifo25", FIFO25_IMAGE)
+    } else {
+        ("frame25", FRAME_MID_IMAGE)
+    };
     let [control, candidate] = screen_captures(
         &root,
         [
-            ("frame25", Some((LOADER, FRAME_MID_IMAGE))),
+            (baseline, Some((LOADER, pin))),
             (profile, Some((LOADER, image))),
         ],
         &mut seen,
@@ -687,7 +750,10 @@ fn compare_mid(profile: &str, order: [&str; 8], image: &str, rx: &str, gate: &st
         report_pressure(name, serial, &ticks)?;
         println!("PENDING_WINDOWS {name} {}", pending_windows(&ticks)?);
     }
-    println!("{gate} {}", json!({"frame25": control,(profile):candidate}));
+    println!(
+        "{gate} {}",
+        json!({(baseline): control,(profile):candidate})
+    );
     if std::env::var_os(gate).is_some() {
         ensure!(
             candidate == 3,
@@ -845,6 +911,7 @@ fn rotation_reports_survive_checkout() -> Result<()> {
         ("rq20", RQ20_RUNS),
         ("fifo25", FIFO25_RUNS),
         ("fifo32", FIFO32_RUNS),
+        ("fifohalf", FIFOHALF_RUNS),
     ] {
         let reports = runs.map(|name| format!("{name}.elf"));
         let indexed = std::process::Command::new("git")
