@@ -6908,3 +6908,34 @@ rebuild-pi-source-disk:
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
 	timeout -k 10 900 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::pi_notices::sdk::disk::source_disk --nocapture
 	@jq -e '.passed == true and .prebuilt_sdk == false and (.verified | length == 10)' "$$MGMT_RESULT/result.json"
+
+# Keep the historical kernel compilers scoped to sdk-candidate. Host and
+# root-task builds use the usual toolchain. No installed SDK supplies files.
+.PHONY: rebuild-pc-source-disk
+rebuild-pc-source-disk:
+	@set -eu; umask 077; \
+	test -z "$${AGENTOS_BUNDLE_SIGNING_KEY-}$${AGENTOS_MOK_SIGNING_KEY-}"; \
+	mkdir -- "$${MGMT_RESULT:?set MGMT_RESULT}"; out=$$(realpath "$$MGMT_RESULT"); \
+	printf '%s\n' '{"passed":false,"error":"incomplete"}' > "$$out/result.json"; \
+	case "$$out" in *' '*) echo "Use a path without spaces"; exit 1;; esac; \
+	sdk="microkit-sdk-$(SDK_CANDIDATE_VERSION)"; \
+	(if test -n "$${PC_SDK_BIN-}"; then export PATH="$$PC_SDK_BIN:$$PATH"; fi; \
+	  if test -n "$${PC_SDK_LIB-}"; then export LD_LIBRARY_PATH="$$PC_SDK_LIB$${LD_LIBRARY_PATH:+:$$LD_LIBRARY_PATH}"; fi; \
+	  /usr/bin/timeout -k 10 600 make GUEST_OS=none sdk-candidate \
+	  SDK_CANDIDATE_DIR="$$out/candidate") >"$$out/sdk.log" 2>&1; \
+	/usr/bin/timeout -k 10 180 make GUEST_OS=none sdk-candidate-package \
+	  SEL4_SDK="$$out/candidate/microkit/release/$$sdk" SDK_CANDIDATE_PACKAGE_DIR="$$out/package" >"$$out/package.log" 2>&1; \
+	(cd "$$out/package" && printf '%s  agentos-sdk-targets.tar.gz\n' '$(SDK_CANDIDATE_ARCHIVE_SHA256)' | sha256sum --strict -c -); \
+	pins="$(CURDIR)/docs/qualification/jan01/usb-pcbuild"; \
+	(cd "$$out/package/stage/$$sdk" && sha256sum --strict -c "$$pins/sdk.sha256") >"$$out/files.log"; \
+	/usr/bin/timeout -k 10 180 make GUEST_OS=none export-pc-sources \
+	  SEL4_SDK="$$out/package/stage/$$sdk" PC_SOURCE_OUT="$$out/kit" >"$$out/export.log" 2>&1; \
+	cd "$$out/kit"; sha256sum --strict -c "$$pins/SHA256SUMS"; \
+	mkdir "$$out/work"; env -u TAR_OPTIONS tar xf pc-sources.tar.zst -C "$$out/work"; \
+	env -u MAKEFLAGS -u MAKEOVERRIDES -u MFLAGS -u GNUMAKEFLAGS -u SEL4_SDK -u MICROKIT_SDK \
+	  /usr/bin/timeout -k 10 600 make -C "$$out/work" -j4 >"$$out/disk.log" 2>&1; \
+	cd "$$out/work/build"; sha256sum --strict -c "$(CURDIR)/boards/installer/pc-rebuild.sha256"; \
+	sha256sum agentos-pc99.raw agentos-pc99.efi boot/sel4_32.elf > "$$out/disk.sha256"; \
+	jq -n --arg sdk '$(SDK_CANDIDATE_ARCHIVE_SHA256)' --arg disk "$$(awk 'NR==1{print $$1}' "$$out/disk.sha256")" \
+	  '{passed:true,physical:false,development_key:true,sdk_sha256:$$sdk,disk_sha256:$$disk}' >"$$out/verified.json"; \
+	mv "$$out/verified.json" "$$out/result.json"

@@ -1,0 +1,19 @@
+{
+  "base_sha256": "94322d7afab782883167648fd590de018ffbeb837f131e1679d96c2d637cd079",
+  "diagnostic_only": true,
+  "host_pub_sha256": "d5c9b10627e4d7b8192443b2bfadb550a0e0f093d0e6785cc19b5abddaa01242",
+  "installed_ssh": false,
+  "installer": "/home/jkh/.local/share/agentos/source-ssh.qeskcWS5/setup/ssh-setup.raw",
+  "operator_check": "/home/jkh/.local/share/agentos/source-ssh.qeskcWS5/setup/write/operator.json",
+  "passed": true,
+  "pc99_sha256": "357b511c6a83787bb6cc7e743a77293e34957c3a19e0743228a3bac8ce0d4717",
+  "pc_observer": "/home/jkh/.local/share/agentos/source-ssh.qeskcWS5/setup/write/observer.json",
+  "physical": false,
+  "pi5b_sha256": "de28968ffd5ac0126750acdcb785d4404adb507ce32971b3c3d31665dde18c2f",
+  "pi_executed": false,
+  "pi_uart_control": false,
+  "provision": "/var/tmp/aos-keyboard-audit.NdUx8XMX/full/review/_build/evidence/provision-lTHxTv/result.json",
+  "schema": 1,
+  "setup_bytes": 201327104,
+  "sha256": "fec77ba888088d7a4f2fee7e63c850967a3bfe8854899335440b6abfdf607355"
+}
