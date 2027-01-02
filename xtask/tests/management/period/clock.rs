@@ -1,23 +1,39 @@
 // SPDX-License-Identifier: BSD-2-Clause
-//! Sample host CPU telemetry around the paired release disk's wire interval.
+//! Sample host CPU telemetry around the paired Arm disk's wire interval.
 use super::*;
 
 #[derive(Clone, Copy)]
 pub(super) enum Set {
     Shared,
     Split,
+    Narrow,
+    Full,
+    TwoCores,
 }
 impl Set {
+    fn harness(self) -> Self {
+        match self {
+            Self::Shared | Self::Split => Self::Shared,
+            Self::Narrow | Self::Full => self,
+            Self::TwoCores => Self::Full,
+        }
+    }
     pub(super) fn mask(self) -> &'static str {
         match self {
             Self::Shared => "16-23",
             Self::Split => "8,10,12,14",
+            Self::Narrow => "0,2,4,6,8,10,12,14",
+            Self::Full => "0-31",
+            Self::TwoCores => "8,10",
         }
     }
     fn allows(self, cpu: u64) -> bool {
         match self {
             Self::Shared => (16..=23).contains(&cpu),
             Self::Split => matches!(cpu, 8 | 10 | 12 | 14),
+            Self::Narrow => cpu <= 14 && cpu % 2 == 0,
+            Self::Full => cpu <= 31,
+            Self::TwoCores => matches!(cpu, 8 | 10),
         }
     }
 }
@@ -93,19 +109,27 @@ impl Probe {
 }
 
 #[test]
-#[ignore = "paired release disk on Linux with CPU frequency telemetry"]
+#[ignore = "paired Arm disk on Linux with CPU frequency telemetry"]
 fn placement() -> Result<()> {
     report("MGMT_RESULT", |out| {
         let set = match env::var("ARM_DISK_PROFILE")?.as_str() {
             "shared" => Set::Shared,
             "split" => Set::Split,
+            "narrow" => Set::Narrow,
+            "full" => Set::Full,
+            "two-cores" => Set::TwoCores,
             _ => anyhow::bail!("unknown mask"),
         };
         ensure!(env::var_os("AOS_TEST_ADDRESS").is_none());
+        ensure!(topology::affinity("/proc/thread-self/status")? == set.harness().mask());
         fs::write(out.join("mode"), "disk-pc")?;
         trial(
             out,
-            "release-uart",
+            if matches!(set, Set::Narrow | Set::Full | Set::TwoCores) {
+                "debug"
+            } else {
+                "release-uart"
+            },
             Some(topology::Trial {
                 disk: true,
                 paired: true,
@@ -118,7 +142,7 @@ fn placement() -> Result<()> {
 
 fn validate(set: Set, job: &Value, samples: &Value, clock: &Value) -> Result<Value> {
     let mask = set.mask();
-    let expected = json!({"leader":mask,"vcpu":mask,"harness":Set::Shared.mask()});
+    let expected = json!({"leader":mask,"vcpu":mask,"harness":set.harness().mask()});
     ensure!(
         clock["pid"] == job["arm_pid"]
             && clock["tid"] == job["before"]["tid"]
@@ -151,21 +175,37 @@ fn validate(set: Set, job: &Value, samples: &Value, clock: &Value) -> Result<Val
 }
 
 fn evaluate_clock(root: &Path) -> Result<Value> {
-    let order = [
-        "shared", "split", "split", "shared", "split", "shared", "shared", "split",
-    ];
-    let mut report =
-        topology::series_for(root, false, &["disk-pc"; 8], Some(&["release-uart"; 8]))?;
-    for (i, label) in order.iter().enumerate() {
-        let dir = root.join(format!("{}-release-uart", i + 1));
+    compare(
+        root,
+        "release-uart",
+        ["shared", "split"],
+        [Set::Shared, Set::Split],
+    )
+}
+
+fn evaluate_affinity(root: &Path) -> Result<Value> {
+    compare(root, "debug", ["narrow", "full"], [Set::Narrow, Set::Full])
+}
+
+fn evaluate_two_cores(root: &Path) -> Result<Value> {
+    compare(
+        root,
+        "debug",
+        ["full", "two-cores"],
+        [Set::Full, Set::TwoCores],
+    )
+}
+
+fn compare(root: &Path, profile: &str, labels: [&str; 2], sets: [Set; 2]) -> Result<Value> {
+    let indices = [0, 1, 1, 0, 1, 0, 0, 1];
+    let order = indices.map(|i| labels[i]);
+    let mut report = topology::series_for(root, false, &["disk-pc"; 8], Some(&[profile; 8]))?;
+    for (i, arm) in indices.into_iter().enumerate() {
+        let dir = root.join(format!("{}-{profile}", i + 1));
         let read = |name: &str| -> Result<Value> {
             Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?)
         };
-        let set = if *label == "shared" {
-            Set::Shared
-        } else {
-            Set::Split
-        };
+        let set = sets[arm];
         report["rows"][i]["frequency"] = validate(
             set,
             &read("arm-submission.json")?,
@@ -173,14 +213,19 @@ fn evaluate_clock(root: &Path) -> Result<Value> {
             &read("clock.json")?,
         )?;
     }
-    disk::summarize(report, &order, ["shared", "split"])
+    disk::summarize(report, &order, labels)
 }
 
 #[test]
-#[ignore = "eight fresh paired release disk trials"]
+#[ignore = "eight fresh paired disk trials"]
 fn screen() -> Result<()> {
     let root = PathBuf::from(env::var("MGMT_RESULT")?);
-    let summary = evaluate_clock(&root)?;
+    let summary = match env::var("ARM_CLOCK_SERIES").as_deref() {
+        Ok("paired-affinity") => evaluate_affinity(&root)?,
+        Ok("two-cores") => evaluate_two_cores(&root)?,
+        Err(env::VarError::NotPresent) | Ok("release") => evaluate_clock(&root)?,
+        _ => anyhow::bail!("unknown series"),
+    };
     fs::write(
         root.join("screen.json"),
         serde_json::to_vec_pretty(&summary)?,
@@ -191,9 +236,50 @@ fn screen() -> Result<()> {
 
 #[test]
 fn replay_paired_clock() -> Result<()> {
+    replay(
+        "arm-disk-clock/live",
+        "release-uart",
+        [Set::Shared, Set::Split],
+        evaluate_clock,
+    )
+}
+
+#[test]
+fn replay_pair_affinity() -> Result<()> {
+    replay(
+        "arm-pair-affinity/live",
+        "debug",
+        [Set::Narrow, Set::Full],
+        evaluate_affinity,
+    )?;
+    replay(
+        "arm-pair-affinity/repeat",
+        "debug",
+        [Set::Narrow, Set::Full],
+        evaluate_affinity,
+    )
+}
+
+#[test]
+fn replay_two_cores() -> Result<()> {
+    replay(
+        "arm-pair-affinity/cores",
+        "debug",
+        [Set::Full, Set::TwoCores],
+        evaluate_two_cores,
+    )
+}
+
+fn replay(
+    archive: &str,
+    profile: &str,
+    [a, b]: [Set; 2],
+    evaluate: fn(&Path) -> Result<Value>,
+) -> Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../docs/qualification/jan02/arm-disk-clock/live");
-    let report = evaluate_clock(&root)?;
+        .join("../docs/qualification/jan02")
+        .join(archive);
+    let report = evaluate(&root)?;
     ensure!(report == serde_json::from_slice::<Value>(&fs::read(root.join("screen.json"))?)?);
     let status = if report["passed"] == true {
         "0\n"
@@ -201,8 +287,8 @@ fn replay_paired_clock() -> Result<()> {
         "2\n"
     };
     ensure!(fs::read_to_string(root.join("series.rc"))? == status);
-    for (index, set, opposite) in [(1, Set::Shared, Set::Split), (2, Set::Split, Set::Shared)] {
-        let dir = root.join(format!("{index}-release-uart"));
+    for (index, set, opposite) in [(1, a, b), (2, b, a)] {
+        let dir = root.join(format!("{index}-{profile}"));
         let read = |name: &str| -> Result<Value> {
             Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?)
         };
@@ -219,7 +305,7 @@ fn replay_paired_clock() -> Result<()> {
         }
         for key in ["cpu", "next", "khz", "begin", "end"] {
             let mut bad = clock.clone();
-            bad["rows"][0][key] = json!(0);
+            bad["rows"][0][key] = json!(if matches!(key, "cpu" | "next") { 32 } else { 0 });
             ensure!(check(&bad).is_err());
         }
         let mut bad = clock.clone();
