@@ -6940,3 +6940,10 @@ rebuild-pc-source-disk:
 	jq -n --arg sdk '$(SDK_CANDIDATE_ARCHIVE_SHA256)' --arg disk "$$(awk 'NR==1{print $$1}' "$$out/disk.sha256")" \
 	  '{passed:true,physical:false,development_key:true,sdk_sha256:$$sdk,disk_sha256:$$disk}' >"$$out/verified.json"; \
 	mv "$$out/verified.json" "$$out/result.json"
+
+.PHONY: fetch-pc-grub rebuild-pc-efi
+fetch-pc-grub rebuild-pc-efi:
+	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
+	@/usr/bin/timeout -k 10 1800 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::sources::grub::$(if $(filter fetch-pc-grub,$@),fetch,build) --nocapture
+	@jq -e '.passed == true and (.packages|length)==2 and (.files|length)==14' "$$MGMT_RESULT/result.json"
+	@if test "$@" = rebuild-pc-efi; then set -e; grep "  agentos-pc99.efi$$" boards/installer/pc-rebuild.sha256 | (cd "$$MGMT_RESULT" && sha256sum --strict -c -); cd "$$MGMT_RESULT/notices"; sha256sum --strict -c SHA256SUMS; fi

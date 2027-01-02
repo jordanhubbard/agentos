@@ -96,7 +96,11 @@ fn checks<'a>(text: &'a str, key: &str) -> Result<Vec<(&'a str, u64, &'a str)>> 
     Ok(rows)
 }
 
+#[path = "sources/grub.rs"]
+mod grub;
+
 enum Review {
+    Grub,
     Archives,
     Trees,
     Notices,
@@ -110,6 +114,11 @@ fn collect(out: &Path, offline: Option<&Path>, review: Review) -> Result<()> {
         ensure!(f.len() == 4 && wanted.insert(f[2], (f[3], f[0], f[1])).is_none());
     }
     ensure!(wanted.len() == 9);
+    let grub = matches!(review, Review::Grub);
+    if grub {
+        wanted.retain(|name, _| matches!(*name, "grub2" | "grub2-unsigned"));
+        ensure!(wanted.len() == 2);
+    }
     let dir = out.join("archives");
     fs::create_dir(&dir)?;
     let mut c = Collector {
@@ -118,6 +127,9 @@ fn collect(out: &Path, offline: Option<&Path>, review: Review) -> Result<()> {
         files: BTreeMap::new(),
     };
     for (suite, stamp, hash, bytes) in INDEXES {
+        if wanted.is_empty() && grub {
+            break;
+        }
         let base = format!("https://snapshot.ubuntu.com/ubuntu/{stamp}");
         let distro = format!("{base}/dists/{suite}");
         let release = c.get(
@@ -173,12 +185,18 @@ fn collect(out: &Path, offline: Option<&Path>, review: Review) -> Result<()> {
             ensure!(
                 members.len() >= 2 && members.iter().filter(|s| s.ends_with(".dsc")).count() == 1
             );
-            packages.insert(name.to_owned(),json!({"binary":binary,"installed":installed,"source_version":version,"suite":suite,"members":members}));
+            let mut row = json!({"binary":binary,"installed":installed,"source_version":version,"suite":suite,"members":members});
+            if grub {
+                ensure!(version == installed);
+                row["deb"] =
+                    grub::binary(&mut c, &text, &base, suite, name, binary, version)?.into();
+            }
+            packages.insert(name.to_owned(), row);
             wanted.remove(name);
         }
     }
     ensure!(
-        wanted.is_empty() && c.files.len() == 35,
+        wanted.is_empty() && c.files.len() == if grub { 14 } else { 35 },
         "incomplete source selection {wanted:?}"
     );
     if let Some(src) = offline {
@@ -187,6 +205,7 @@ fn collect(out: &Path, offline: Option<&Path>, review: Review) -> Result<()> {
             "unexpected source entries"
         );
         match review {
+            Review::Grub => grub::rebuild(out, &dir, &packages)?,
             Review::Archives => (),
             Review::Trees => validate_trees(out, &dir, &packages, None)?,
             Review::Notices => {
@@ -196,6 +215,7 @@ fn collect(out: &Path, offline: Option<&Path>, review: Review) -> Result<()> {
                     stage.path(),
                     &packages,
                     Path::new("/usr/share/common-licenses"),
+                    NoticeSet::Keyboard,
                 )?;
                 fs::rename(stage.path(), out.join("notices"))?;
             }
@@ -295,27 +315,51 @@ fn unpack() -> Result<()> {
     offline(Review::Trees)
 }
 
-// This fixed inventory is for the nine source packages above. Never open
+#[derive(Clone, Copy)]
+enum NoticeSet {
+    Keyboard,
+    Grub,
+}
+
+// Fixed inventory per profile. Never open
 // paths supplied by package prose. Preserve the original notice bytes.
-fn finish_notices(stage: &Path, packages: &BTreeMap<String, Value>, common: &Path) -> Result<()> {
+fn finish_notices(
+    stage: &Path,
+    packages: &BTreeMap<String, Value>,
+    common: &Path,
+    set: NoticeSet,
+) -> Result<()> {
     let pins = include_str!("../../../boards/installer/common-licenses.sha256");
     let mut files: Vec<_> = packages
         .keys()
         .map(|name| format!("{name}.copyright"))
         .collect();
     fs::create_dir(stage.join("common-licenses"))?;
+    let mut common_count = 0;
     for line in pins.lines() {
         let (pin, name) = line.split_once("  ").context("license pin")?;
+        if matches!(set, NoticeSet::Grub) && name != "GPL-3" {
+            continue;
+        }
+        common_count += 1;
         let relative = format!("common-licenses/{name}");
         let dest = stage.join(&relative);
         copy_input(&common.join(name), &dest, 1 << 20)?;
         check(&dest, pin)?;
         files.push(relative);
     }
+    let (count, scope) = match set {
+        NoticeSet::Keyboard => (
+            9,
+            "Ubuntu source package notices for standard keyboard setup only",
+        ),
+        NoticeSet::Grub => (1, "Ubuntu GRUB source package notices for PC99 EFI only"),
+    };
+    ensure!(common_count == count, "incomplete common license set");
     fs::write(
         stage.join("packages.json"),
         serde_json::to_vec_pretty(&json!({
-            "scope":"Ubuntu source package notices for standard keyboard setup only",
+            "scope":scope,
             "distribution_review_complete":false,"packages":packages
         }))?,
     )?;
@@ -340,7 +384,13 @@ fn reject_missing_changed_or_linked_license() -> Result<()> {
     let file = tmp.path().join("Apache-2.0");
     let reject = |expected: Option<i32>| -> Result<()> {
         let stage = tempfile::tempdir_in(tmp.path())?;
-        let err = finish_notices(stage.path(), &BTreeMap::new(), tmp.path()).unwrap_err();
+        let err = finish_notices(
+            stage.path(),
+            &BTreeMap::new(),
+            tmp.path(),
+            NoticeSet::Keyboard,
+        )
+        .unwrap_err();
         if let Some(code) = expected {
             ensure!(
                 err.downcast_ref::<std::io::Error>()
