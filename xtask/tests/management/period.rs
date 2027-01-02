@@ -9,6 +9,7 @@ fn pin(profile: &str) -> Result<&'static str> {
     Ok(match profile {
         "stock" | "debug" => "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
         "release" => "f6f9ab141bd618ed5fb34db2bb49cfc8e454f026dfde936b4aff93b630a4ab0a",
+        "half" => "f05f4c05c13b272250312fe086ec6643208cfaf9323cb5d61f3dd370b3bc285e",
         "burst" => "34d9a6aabfd0218e89c2fa67b9d62858e48ba32704ea51320b802ddaa05aeecd",
         _ => anyhow::bail!("unknown Arm period"),
     })
@@ -147,6 +148,14 @@ fn trial(out: &Path, profile: &str, topology: Option<topology::Trial>) -> Result
             single()
         }
     };
+    if topology.is_none() {
+        fs::write(
+            out.join("launch.json"),
+            serde_json::to_vec(&json!({
+                "manager":boot,"arm_pid":pid,"profile":profile,"digest":digest
+            }))?,
+        )?;
+    }
     let result = if let Some(t) = topology {
         topology::observe(out, dir, pid, t.cpu, launch)
     } else {
@@ -248,6 +257,7 @@ fn rejected(dir: &Path, profile: &str, id: &str, rc: &str, result: &Value) -> Re
 fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
     let profiles = match candidate {
         "burst" => ["stock", "burst"],
+        "half" => ["stock", "half"],
         "release" => ["debug", "release"],
         _ => anyhow::bail!("unknown candidate"),
     };
@@ -274,6 +284,17 @@ fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
             rejected(&dir, profile, ID, &rc, &result)?
         };
         let manager = row["manager"].as_str().context("manager")?;
+        // Legacy burst/release captures predate the launch record.
+        if candidate == "half" || dir.join("launch.json").try_exists()? {
+            let submission = read("arm-submission.json")?;
+            let pid = submission["arm_pid"].as_u64().context("Arm PID")?;
+            ensure!(
+                pid > 1
+                    && read("launch.json")?
+                        == json!({"manager":manager,"arm_pid":pid,"profile":profile,"digest":pin(profile)?}),
+                "mismatched launch in {name}"
+            );
+        }
         ensure!(manager.len() == 36 && seen.insert(manager.to_owned()));
         ensure!(row["elapsed_ns"].as_u64().context("elapsed")? > 0);
         min[arm] = min[arm].min(row["after"].as_u64().context("after")?);
@@ -336,5 +357,48 @@ fn replay_progress_series() -> Result<()> {
     wire[3 * 39 + 38] ^= 1;
     fs::write(dir.join("control.tx"), wire)?;
     ensure!(measurement(dir, "stock").is_err());
+    Ok(())
+}
+
+#[test]
+fn replay_half_period_launches() -> Result<()> {
+    let base = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan01/arm-progress-half/live");
+    let report = evaluate(&base, "half")?;
+    ensure!(report == serde_json::from_slice::<Value>(&fs::read(base.join("screen.json"))?)?);
+    ensure!(report["passed"] == false && fs::read_to_string(base.join("series.rc"))? == "2\n");
+    // The first candidate was refused. Its profile cannot be inferred
+    // from a completion receipt. Challenge the launch evidence itself.
+    let scratch = tempfile::tempdir()?;
+    let root = scratch.path();
+    for entry in fs::read_dir(&base)? {
+        let entry = entry?;
+        let dest = root.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            fs::create_dir(&dest)?;
+            for record in fs::read_dir(entry.path())? {
+                let record = record?;
+                fs::copy(record.path(), dest.join(record.file_name()))?;
+            }
+        } else {
+            fs::copy(entry.path(), dest)?;
+        }
+    }
+    ensure!(evaluate(root, "half")? == report && report["rows"][1]["passed"] == false);
+    let path = root.join("2-half/launch.json");
+    let launch: Value = serde_json::from_slice(&fs::read(&path)?)?;
+    for (key, value) in [
+        ("digest", json!(pin("stock")?)),
+        ("profile", json!("stock")),
+        ("manager", report["rows"][0]["manager"].clone()),
+        ("arm_pid", json!(1)),
+    ] {
+        let mut altered = launch.clone();
+        altered[key] = value;
+        fs::write(&path, serde_json::to_vec(&altered)?)?;
+        ensure!(evaluate(root, "half").is_err(), "accepted changed {key}");
+    }
+    fs::remove_file(path)?;
+    ensure!(evaluate(root, "half").is_err());
     Ok(())
 }
