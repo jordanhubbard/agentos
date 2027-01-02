@@ -1,0 +1,42 @@
+{
+  "capture": {
+    "disk": "bfc28b5468e6bd1f799b31b42d277ce6b1ea287c689ce2bfb8bcbce11ff7c0dc",
+    "frames": [
+      {
+        "index": 0,
+        "received": {
+          "boot_id": "3292cdcf-da03-4a5e-b9a1-9157fd9f7334",
+          "ppm_sha256": "8a12efc26dc65bad092a4ab3d84e73757fc67207fffe74d692d6a1564e2a72ea"
+        },
+        "sent": {
+          "bytes": 30371,
+          "packet_sha256": "1fcb638202636fa8cd63dd923a7fe20dedf04b76288d9f64558e27361e5b76dc",
+          "ppm_sha256": "8a12efc26dc65bad092a4ab3d84e73757fc67207fffe74d692d6a1564e2a72ea"
+        },
+        "stage": "consent"
+      },
+      {
+        "index": 1,
+        "received": {
+          "boot_id": "3292cdcf-da03-4a5e-b9a1-9157fd9f7334",
+          "ppm_sha256": "e2afb66a68c9369b15bc9d987c782fd4cabec0be445ef778c9226fa1f3a86ab7"
+        },
+        "sent": {
+          "bytes": 40027,
+          "packet_sha256": "7c34d54e0ff68a584e43d0981d3f6fa8fac8567ea905e0a12d2d525148374b2a",
+          "ppm_sha256": "e2afb66a68c9369b15bc9d987c782fd4cabec0be445ef778c9226fa1f3a86ab7"
+        },
+        "stage": "consent"
+      }
+    ],
+    "observed_ms": 577,
+    "writer": "49d5d87828282e7de7d69e263649d4b4dcf4ee8d1a20c462241439214f800f1d"
+  },
+  "collector": "3292cdcf-da03-4a5e-b9a1-9157fd9f7334",
+  "manager": "92a41526-a12c-471e-bc8f-c56af902760b",
+  "passed": true,
+  "physical": false,
+  "pin": "344eafabf71f064c35ead7510b7350fc62edcd70797131b6bc4d6b5c1fa0cd13",
+  "revoked": true,
+  "setup": "f66d61c8b4b084c3bc7963278bc6af70cd025bbb5bbc05b487f4cc263dbb64fb"
+}

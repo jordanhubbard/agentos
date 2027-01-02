@@ -1,0 +1,20 @@
+{
+   "partitiontable": {
+      "label": "gpt",
+      "id": "8A2CB407-056E-41BF-9EBD-6508F159B3C0",
+      "device": "/var/tmp/aos-consent.9ostm7FX/8000000000.raw",
+      "unit": "sectors",
+      "firstlba": 34,
+      "lastlba": 15624966,
+      "sectorsize": 512,
+      "partitions": [
+         {
+            "node": "/var/tmp/aos-consent.9ostm7FX/8000000000.raw1",
+            "start": 2048,
+            "size": 131072,
+            "type": "C12A7328-F81F-11D2-BA4B-00A0C93EC93B",
+            "uuid": "CEE9E1EF-B9B7-4EDC-8EE8-AD8A5C51C9BD"
+         }
+      ]
+   }
+}

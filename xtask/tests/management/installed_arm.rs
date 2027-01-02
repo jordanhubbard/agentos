@@ -121,7 +121,7 @@ pub(super) fn writer(repo: &Path, dir: &Path, disk: &Path, pin: &str, pc: bool) 
     digest(&image)
 }
 
-fn digest(path: &Path) -> Result<String> {
+pub(super) fn digest(path: &Path) -> Result<String> {
     Ok(ok(Command::new("sha256sum").arg(path).output()?)?
         .split_whitespace()
         .next()

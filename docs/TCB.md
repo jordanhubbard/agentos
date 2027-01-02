@@ -2551,6 +2551,25 @@ screen. Disk inspection and process observations remain separate.
 No monitor or guest authority is transferred to the manager by the
 display protocol.
 
+### Optional PC firmware consent
+
+The [consent image](qualification/jan02/pc-consent/) puts a small
+[UEFI loader](../boards/installer/consent.c) ahead of the existing
+diagnostic. Its firmware scan codes and timer decide whether to call
+LoadImage with the embedded EFI bytes. This adds firmware console input,
+output, timer, image loading and reset behavior to the assumptions for
+local startup. Firmware is already privileged. No driver, port, IRQ or
+keyboard capability is passed to an agent by the loader.
+
+A console source can synthesize either key. USB is the only keyboard
+in this QEMU fixture, but UEFI ConIn can combine multiple inputs.
+Removing or replacing the wrapper, using alternate media or controlling
+the firmware can bypass this decision. Trust the builder, the disk,
+firmware configuration and console operators. There is no authenticated
+principal, protected boot chain, revocable lease or durable consumption
+record. The display is an observation on trusted equipment. The PC99
+COM1 root admission build below remains a distinct protocol.
+
 ### PC99 opt-in boot admission
 
 The [diagnostic admission build](qualification/dec31/pc-admission/)

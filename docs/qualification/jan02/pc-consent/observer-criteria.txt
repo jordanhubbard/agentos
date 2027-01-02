@@ -1,0 +1,1 @@
+On an isolated no-COM control station boot, retrieve an installed PC armed screen through virtual FTDI and pinned SSH before any target key injection. Then use only the harness for USB input. Require a second distinct complete display marker on the same collector, unchanged disk and boot, revocation denial. No SSH-to-keyboard authority.
