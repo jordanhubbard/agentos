@@ -53,6 +53,7 @@ fn placement() -> Result<()> {
                 disk: true,
                 paired: true,
                 cpu: None,
+                clocks: None,
             }),
         )
     })
@@ -102,12 +103,19 @@ fn evaluate_disk(root: &Path) -> Result<Value> {
         "debug",
         "release-uart",
     ];
-    let mut report = topology::series_for(root, false, &["disk-pc"; 8], Some(&order))?;
+    let report = topology::series_for(root, false, &["disk-pc"; 8], Some(&order))?;
+    summarize(report, &order, ["debug", "release-uart"])
+}
+
+pub(super) fn summarize(mut report: Value, order: &[&str; 8], labels: [&str; 2]) -> Result<Value> {
     let mut passes = [0; 2];
     let mut min = [u64::MAX; 2];
     let mut max = [0; 2];
     for (i, profile) in order.iter().enumerate() {
-        let arm = usize::from(*profile == "release-uart");
+        let arm = labels
+            .iter()
+            .position(|s| s == profile)
+            .context("unknown treatment")?;
         let row = &mut report["rows"][i];
         row["profile"] = json!(profile);
         passes[arm] += usize::from(row["passed"] == true);
@@ -117,7 +125,7 @@ fn evaluate_disk(root: &Path) -> Result<Value> {
         max[arm] = max[arm].max(elapsed);
     }
     Ok(
-        json!({"order":["debug","release-uart"],"passes":passes,"min_after":min,"max_elapsed_ns":max,
+        json!({"order":labels,"passes":passes,"min_after":min,"max_elapsed_ns":max,
         "rows":report["rows"],"passed":passes[1]==4 && min[1]>min[0] && max[1]<=max[0]}),
     )
 }

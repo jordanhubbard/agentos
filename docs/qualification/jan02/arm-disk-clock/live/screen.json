@@ -1,0 +1,173 @@
+{
+  "max_elapsed_ns": [
+    1396151132,
+    1408951259
+  ],
+  "min_after": [
+    2951,
+    3362
+  ],
+  "order": [
+    "shared",
+    "split"
+  ],
+  "passed": false,
+  "passes": [
+    2,
+    3
+  ],
+  "rows": [
+    {
+      "after": 2951,
+      "before": 419,
+      "elapsed_ns": 1361304916,
+      "frequency": {
+        "median_khz": 802295,
+        "moved": 0,
+        "stable": 63
+      },
+      "mode": "disk-pc",
+      "passed": false,
+      "profile": "shared",
+      "window": {
+        "cpu_ns": 203584584,
+        "slices": 2108,
+        "span_ns": 613151403,
+        "wait_ns": 4592981
+      }
+    },
+    {
+      "after": 3362,
+      "before": 113,
+      "elapsed_ns": 1299436350,
+      "frequency": {
+        "median_khz": 1100000,
+        "moved": 0,
+        "stable": 60
+      },
+      "mode": "disk-pc",
+      "passed": false,
+      "profile": "split",
+      "window": {
+        "cpu_ns": 162030306,
+        "slices": 1556,
+        "span_ns": 519385869,
+        "wait_ns": 10684865
+      }
+    },
+    {
+      "after": 15181,
+      "before": 552,
+      "elapsed_ns": 1313838220,
+      "frequency": {
+        "median_khz": 5500347,
+        "moved": 0,
+        "stable": 62
+      },
+      "mode": "disk-pc",
+      "passed": true,
+      "profile": "split",
+      "window": {
+        "cpu_ns": 160764473,
+        "slices": 1875,
+        "span_ns": 520144174,
+        "wait_ns": 2534377
+      }
+    },
+    {
+      "after": 3065,
+      "before": 307,
+      "elapsed_ns": 1396151132,
+      "frequency": {
+        "median_khz": 1307853,
+        "moved": 0,
+        "stable": 61
+      },
+      "mode": "disk-pc",
+      "passed": false,
+      "profile": "shared",
+      "window": {
+        "cpu_ns": 166665276,
+        "slices": 1923,
+        "span_ns": 537450426,
+        "wait_ns": 8313775
+      }
+    },
+    {
+      "after": 14115,
+      "before": 65,
+      "elapsed_ns": 1408951259,
+      "frequency": {
+        "median_khz": 5500000,
+        "moved": 0,
+        "stable": 63
+      },
+      "mode": "disk-pc",
+      "passed": true,
+      "profile": "split",
+      "window": {
+        "cpu_ns": 168393619,
+        "slices": 1670,
+        "span_ns": 524403253,
+        "wait_ns": 2002324
+      }
+    },
+    {
+      "after": 6352,
+      "before": 113,
+      "elapsed_ns": 1048314758,
+      "frequency": {
+        "median_khz": 4393507,
+        "moved": 0,
+        "stable": 62
+      },
+      "mode": "disk-pc",
+      "passed": true,
+      "profile": "shared",
+      "window": {
+        "cpu_ns": 160219298,
+        "slices": 1818,
+        "span_ns": 517020737,
+        "wait_ns": 1845290
+      }
+    },
+    {
+      "after": 7995,
+      "before": 118,
+      "elapsed_ns": 1358610082,
+      "frequency": {
+        "median_khz": 4387222,
+        "moved": 0,
+        "stable": 63
+      },
+      "mode": "disk-pc",
+      "passed": true,
+      "profile": "shared",
+      "window": {
+        "cpu_ns": 168410055,
+        "slices": 1838,
+        "span_ns": 516597334,
+        "wait_ns": 1294225
+      }
+    },
+    {
+      "after": 5802,
+      "before": 399,
+      "elapsed_ns": 1339977966,
+      "frequency": {
+        "median_khz": 1100068,
+        "moved": 1,
+        "stable": 61
+      },
+      "mode": "disk-pc",
+      "passed": true,
+      "profile": "split",
+      "window": {
+        "cpu_ns": 166081839,
+        "slices": 1740,
+        "span_ns": 519492712,
+        "wait_ns": 1991277
+      }
+    }
+  ]
+}
