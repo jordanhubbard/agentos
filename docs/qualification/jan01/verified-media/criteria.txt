@@ -1,0 +1,10 @@
+#468. Combine #986 with #988. No public upload or physical device use.
+Keep historical media-unpack and readback paths, existing reviewed input
+hashes, source checks, test evidence and KVM failure checks intact.
+Require two independent builds under different absolute paths at the
+same integrated source with identical Cargo.lock and toolchain. Preserve
+a GNU build ID. Require matching whole private.tar, receiver and all
+members for fitted and compact exports. Exercise the issued receiver on
+all three fitted roles, compare raw checksums. Refuse corrupt same-size
+inputs without publication. Run combined host, management and placement
+replays. Reject reproducibility claims if any pair differs.

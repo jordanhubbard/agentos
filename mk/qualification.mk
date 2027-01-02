@@ -5464,8 +5464,8 @@ check-installer-stay:
 check-installer-combined: check-installer-stay
 	@/usr/bin/timeout -k 5 90 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::stay::arm_archive
 
-.PHONY: inventory-installer-transfer inventory-rebuilt-transfer inventory-terminal-transfer inventory-writer-transfer
-inventory-installer-transfer inventory-rebuilt-transfer inventory-terminal-transfer inventory-writer-transfer:
+.PHONY: inventory-installer-transfer inventory-rebuilt-transfer inventory-terminal-transfer inventory-writer-transfer inventory-fitted-transfer
+inventory-installer-transfer inventory-rebuilt-transfer inventory-terminal-transfer inventory-writer-transfer inventory-fitted-transfer:
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
 	@/usr/bin/timeout -k 10 600 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::inventory::$(patsubst installer,standard,$(word 2,$(subst -, ,$@))) --nocapture
 	@jq -e '.passed == true and .embedded_match == true and .physical == false' "$$MGMT_RESULT/result.json"
@@ -6097,21 +6097,42 @@ qualification-trace-all25-replay qualification-trace-all25-screen: export SCHED_
 qualification-trace-all25-replay qualification-trace-all25-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::all25_rotation
 qualification-trace-all25-replay qualification-trace-all25-screen: test-trace-frame-group test-trace-all25
 
-# Exact compact keyboard diagnostic profile. Keep the transfer and its
+# Exact keyboard diagnostic profiles. Keep the transfer and its
 # matching source replay together. Publish only after all checks succeed.
-.PHONY: export-writer-rehearsal
-export-writer-rehearsal: media-unpack
+.PHONY: export-writer-rehearsal export-fitted-rehearsal
+export-writer-rehearsal export-fitted-rehearsal:
+	@if test "$${REHEARSAL_SHA256+x}" = x; then \
+	  case "$$REHEARSAL_SHA256" in *[!0123456789abcdef]*) valid=no ;; *) valid=yes ;; esac; \
+	  test "$$valid" = yes && test "$${#REHEARSAL_SHA256}" = 64 || \
+	    { echo "Expected a lowercase SHA-256 for private.tar" >&2; exit 1; }; fi
+	# Debug paths can affect the build ID even when stripped after linking.
+	# Keep private exports separate from the historical readback build.
+	CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo build --locked --offline -p xtask --bin agentos-media --target-dir _build/receiver-cargo
 	@set -eu; umask 077; test -n "$$PRIVATE_OUT"; mkdir -m700 -- "$$PRIVATE_OUT"; \
 	out=$$(realpath "$$PRIVATE_OUT"); work=$$(mktemp -d "$$out/.work.XXXXXXXX"); \
 	trap 'rm -rf -- "$$work"' EXIT; \
-	$(MAKE) GUEST_OS=none MGMT_RESULT="$$work/check" inventory-writer-transfer; \
+	case "$@" in \
+	  export-writer-rehearsal) profile=writer; guide=writer-rebuild; pc=136315392; pi=251659776; set -- ;; \
+	  export-fitted-rehearsal) profile=fitted; guide=fitted-inventory; pc=8000000000; pi=16000000000; set -- --setup-bytes 8000000000 ;; \
+	esac; \
+	$(MAKE) GUEST_OS=none MGMT_RESULT="$$work/check" inventory-$$profile-transfer; \
 	$(MAKE) GUEST_OS=none LOCAL_SOURCE_OUT="$$work/src" export-local-installer-programs; \
 	root="$$work/files"; mkdir "$$root"; mv "$$work/check/transfer" "$$root/"; \
-	install -m700 _build/tools/agentos-media "$$root/"; \
-	install -m600 LICENSE "$$work/src/setup-programs.tar" docs/qualification/jan01/writer-rebuild/START.md docs/qualification/jan01/writer-rebuild/disks.sha256 "$$root/"; \
-	cd "$$root"; ./agentos-media verify transfer "$$TRANSFER_SHA256" 136315392 251659776; \
-	sha256sum LICENSE START.md disks.sha256 agentos-media setup-programs.tar transfer/* >SHA256SUMS; \
+	install -s -m700 _build/receiver-cargo/debug/agentos-media "$$root/"; \
+	guide=docs/qualification/jan01/$$guide; \
+	install -m600 LICENSE "$$work/src/setup-programs.tar" "$$guide/START.md" "$$root/"; \
+	test -s "$$root/START.md"; \
+	if test "$$profile" = fitted; then \
+	  install -m600 "$$work/check/tested.json" "$$work/check/disks.sha256" "$$root/"; \
+	else install -m600 "$$guide/disks.sha256" "$$root/"; fi; \
+	cd "$$root"; ./agentos-media "$$@" verify transfer "$$TRANSFER_SHA256" "$$pc" "$$pi"; \
+	set -- LICENSE START.md disks.sha256 agentos-media setup-programs.tar; \
+	if test "$$profile" = fitted; then set -- "$$@" tested.json; fi; \
+	sha256sum "$$@" transfer/* >SHA256SUMS; \
 	tar --mtime=@0 --owner=0 --group=0 --numeric-owner --sort=name -cf "$$work/private.tar" .; \
+	if test "$${REHEARSAL_SHA256+x}" = x; then \
+	  digest=$$(sha256sum <"$$work/private.tar"); \
+	  test "$${digest%% *}" = "$$REHEARSAL_SHA256" || { echo "Rebuilt private.tar digest mismatch" >&2; exit 1; }; fi; \
 	mv "$$work/private.tar" "$$out/"; cd "$$out"; sha256sum private.tar
 
 .PHONY: installer-pi-control-kit qualification-rehearse-pi-control
