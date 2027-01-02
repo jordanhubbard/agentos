@@ -1,0 +1,7 @@
+Pin the six-frame workload's progress-to-denial relation. Keep duration, absolute
+fourth sample threshold 4096, strict increase, retirement and stable STOP.
+Allow startup with zero work and 0..4 denials, then only worker+3 or +4.
+Reject valid-checksum unsupported counts in submission and inspection, reject
+invalid stopped receipts and validate all 134 archived 234-byte control.tx files.
+Run host, placement and management tests plus real paired QEMU install.
+Retain timing failures and do not infer authenticity from these checks.

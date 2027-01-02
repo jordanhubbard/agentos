@@ -21,6 +21,10 @@ pub(super) fn decode(wire: &[u8]) -> Result<[[u64; 4]; 6]> {
             u64::from_le_bytes(frame[6 + 8 * j..14 + 8 * j].try_into().unwrap())
         });
         ensure!(
+            xtask::arm_progress::service_matches(words[0], words[2]),
+            "inconsistent service counter in frame {i}"
+        );
+        ensure!(
             words[1] == 0 && words[3] == 0,
             "foreign counters in frame {i}"
         );
@@ -60,6 +64,8 @@ fn challenge_frames_with_valid_checksums() -> Result<()> {
             (4, 0, rows[3][0] - 1),
             (3, 0, rows[2][0]),
             (3, 2, 0),
+            (3, 2, rows[3][0] + 2),
+            (3, 2, rows[3][0] + 5),
             (5, 0, rows[4][0] + 1),
             (5, 2, rows[4][2] + 1),
         ] {
@@ -74,5 +80,38 @@ fn challenge_frames_with_valid_checksums() -> Result<()> {
             );
         }
     }
+    Ok(())
+}
+
+#[test]
+fn service_counter_archive() -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let pins = std::fs::read_to_string(
+        root.join("docs/qualification/jan02/arm-service-progress/frames.sha256"),
+    )?;
+    let mut seen = std::collections::BTreeSet::new();
+    let mut totals = [0usize; 2];
+    for line in pins.lines() {
+        let (pin, name) = line.split_once("  ").unwrap();
+        ensure!(seen.insert(name));
+        let wire = std::fs::read(root.join(name))?;
+        ensure!(format!("{:x}", Sha256::digest(&wire)) == pin, "{name}");
+        let rows = decode(&wire)?;
+        totals[usize::from(rows[3][0] >= FLOOD_MIN)] += 1;
+        // Simulate a worker reporting real progress without any service
+        // denials. Every frame still has a correct wire checksum.
+        let mut bad = wire;
+        for frame in bad.chunks_exact_mut(39) {
+            frame[22..30].fill(0);
+            frame[38] = frame[..38].iter().fold(0, |a, b| a ^ b);
+        }
+        ensure!(decode(&bad).is_err(), "{name}");
+    }
+    ensure!(seen.len() == 134 && totals == [48, 86]);
+    eprintln!(
+        "service archive: {} short, {} at or over floor",
+        totals[0], totals[1]
+    );
     Ok(())
 }

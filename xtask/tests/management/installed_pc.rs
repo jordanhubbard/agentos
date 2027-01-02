@@ -875,11 +875,7 @@ fn replay_pairs(screen: bool) -> Result<()> {
             ensure!(
                 a["members"] == 2
                     && a["job"] == arm_job
-                    && start < end
-                    && end >= 4096
-                    && stopped[0] >= end
-                    && stopped[1] == 0
-                    && stopped[3] == 0
+                    && xtask::arm_progress::completed(start, end, stopped)
                     && r["retired"] == 1
                     && r["seq"] == 6
                     && r["epoch"] == 2

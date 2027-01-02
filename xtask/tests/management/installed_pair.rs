@@ -330,11 +330,7 @@ pub(super) fn placement(
         r["retired"] == 1
             && r["epoch"] == 2
             && r["seq"] == 6
-            && after > before
-            && after >= 4096
-            && stopped[0] >= after
-            && stopped[1] == 0
-            && stopped[3] == 0
+            && xtask::arm_progress::completed(before, after, stopped)
     );
     fs::write(out.join("placement.json"), raw)?;
     let token = r["request"].as_str().context("missing Arm request ID")?;
@@ -615,13 +611,7 @@ fn placement_replay() -> Result<()> {
             let before = serde_json::from_value::<u64>(r["before"].clone())?;
             let after = serde_json::from_value::<u64>(r["after"].clone())?;
             let stopped = serde_json::from_value::<[u64; 4]>(r["stopped"].clone())?;
-            ensure!(
-                before < after
-                    && after >= 4096
-                    && stopped[0] >= after
-                    && stopped[1] == 0
-                    && stopped[3] == 0
-            );
+            ensure!(xtask::arm_progress::completed(before, after, stopped));
             ensure!(r["epoch"] == 2 && r["retired"] == 1 && r["seq"] == 6);
             ensure!(
                 node[4]["request"] == "6 start 2 2"

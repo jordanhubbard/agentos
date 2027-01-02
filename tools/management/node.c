@@ -133,6 +133,13 @@ static const char *progress_error(const arm_reply_t *r)
     }
     if (memcmp(r[4].counters, r[5].counters, sizeof r[4].counters)) return "unstable";
     if (count(&r[3], 0) <= count(&r[2], 0)) return "flat";
+    // Single-vCPU admission.c has three setup denials and at most
+    // one outstanding denial before the next worker publication.
+    for (unsigned i = 1; i < 6; ++i) {
+        uint64_t work = count(&r[i], 0), denied = count(&r[i], 2);
+        if (denied < work || denied - work > 4 || (work && denied - work < 3))
+            return "service";
+    }
     if (count(&r[3], 0) < FLOOD_MIN) return "short";
     return NULL;
 }
