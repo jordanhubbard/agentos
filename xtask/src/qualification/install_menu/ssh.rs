@@ -86,14 +86,7 @@ fn check_targets(report: &Value, control: bool, write: &Value, targets: &Value) 
             && write["pi_uart_control"] == control,
         "wrong SSH target rehearsal"
     );
-    for name in ["pc99", "pi5b"] {
-        let expected = &report["evidence"][name];
-        ensure!(
-            write["disks"][name]["sha256"] == expected["sha256"]
-                && write["disks"][name]["bytes"] == expected["bytes"],
-            "wrong SSH {name} target"
-        );
-    }
+    WrittenPair::check_menu_disks(report, &write["disks"])?;
     WrittenPair::check_installed(report, profile, targets)
 }
 

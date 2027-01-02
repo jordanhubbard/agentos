@@ -1,0 +1,9 @@
+#468. Start with the actual private diagnostic and UART-control menu builds.
+Transfer to disposable QEMU USB with the existing writer. Verify after cold
+boot with source absent, reject damage, then use only the verified setup copy
+for monitored installation and a separate zero-writable-disk debug boot.
+Require matching enrollment, operator access, both disk hashes, IDs, PC
+port and USB boots and Pi payload readback against original provision.
+Refuse crossed receipt or profile. Check temporary disk cleanup on failure
+and success, existing control readback and generic writer tests. No hardware,
+physical reliability, Pi execution or resident SSH claim.
