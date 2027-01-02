@@ -189,10 +189,27 @@ const ORDER: [&str; 8] = [
 ];
 
 fn series(root: &Path, pinned: bool) -> Result<Value> {
+    series_for(root, pinned, &ORDER, None)
+}
+
+pub(super) fn series_for(
+    root: &Path,
+    pinned: bool,
+    order: &[&str],
+    profiles: Option<&[&str]>,
+) -> Result<Value> {
+    if let Some(p) = profiles {
+        ensure!(p.len() == order.len());
+    }
     let mut managers = std::collections::BTreeSet::new();
     let mut rows = vec![];
-    for (i, mode) in ORDER.iter().enumerate() {
-        let name = format!("{}-{mode}", i + 1);
+    for (i, mode) in order.iter().enumerate() {
+        let profile = profiles.map_or("stock", |p| p[i]);
+        let name = format!(
+            "{}-{}",
+            i + 1,
+            if profiles.is_some() { profile } else { *mode }
+        );
         let dir = root.join(&name);
         ensure!(fs::read_to_string(dir.join("mode"))? == *mode);
         let paired = mode.ends_with("-pc");
@@ -202,16 +219,22 @@ fn series(root: &Path, pinned: bool) -> Result<Value> {
         } else {
             fs::read_to_string(dir.join("console"))?
         };
-        let (prior, _) = serial
-            .split_once("AOS node management UART ready")
-            .context("UART marker")?;
-        ensure!(
-            prior.matches("AOS payload matched").count() == usize::from(mode.starts_with("disk"))
-        );
+        if profiles.is_none() {
+            let (prior, _) = serial
+                .split_once("AOS node management UART ready")
+                .context("UART marker")?;
+            ensure!(
+                prior.matches("AOS payload matched").count()
+                    == usize::from(mode.starts_with("disk"))
+            );
+        }
         let read = |name: &str| -> Result<Value> {
             Ok(serde_json::from_slice(&fs::read(dir.join(name))?)?)
         };
         let job = read("arm-submission.json")?;
+        if profiles.is_some() {
+            disk::verify(&serial, profile, &job, &read("launch.json")?)?;
+        }
         if pinned {
             let mask = read("affinity.json")?;
             ensure!(mask["pid"] == job["arm_pid"] && mask["tid"] == job["before"]["tid"]);
@@ -239,10 +262,19 @@ fn series(root: &Path, pinned: bool) -> Result<Value> {
             ensure!(
                 id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()) && (paired || id == ID)
             );
-            rejected(&dir, "stock", id, &rc, &result)?
+            rejected(&dir, profile, id, &rc, &result)?
         };
         if paired {
             let pc = read("reconciled.json")?;
+            if profiles.is_some() {
+                let snapshot = if dir.join("pc.serial.gz").try_exists()? {
+                    ensure!(!dir.join("pc.serial").try_exists()?);
+                    read_gzip_64k(&dir, "pc.serial.gz")?
+                } else {
+                    fs::read(dir.join("pc.serial"))?
+                };
+                installed_pc::check_admission_console(&snapshot, &pc)?;
+            }
             let manager = pc["manager"].as_str().context("pc manager")?;
             ensure!(manager.len() == 36 && managers.insert(manager.to_owned()));
             ensure!(
