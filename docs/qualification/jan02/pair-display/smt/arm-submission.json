@@ -1,0 +1,22 @@
+{
+  "after": {
+    "cpu_ns": 2923112338,
+    "slices": 34907,
+    "thread": "CPU 0/TCG",
+    "tid": 3943425,
+    "wait_ns": 142756553
+  },
+  "arm_pid": 3943423,
+  "before": {
+    "cpu_ns": 2658119498,
+    "slices": 32310,
+    "thread": "CPU 0/TCG",
+    "tid": 3943425,
+    "wait_ns": 127215292
+  },
+  "boot": "c3531690-0af6-4412-8295-d2173dda31b1",
+  "diagnostic": "Arm submission MGMT_MANAGER=c3531690-0af6-4412-8295-d2173dda31b1 MGMT_REQUEST=139451ae37076e6225743166e90128b5\nError: receipt output failed, do not resubmit\n\nCaused by:\n    No space left on device (os error 28)\n",
+  "elapsed_ns": 1237205588,
+  "status": 1,
+  "stdout_bytes": 0
+}

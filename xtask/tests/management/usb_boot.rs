@@ -150,10 +150,29 @@ fn attached_pair() -> Result<()> {
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+enum PairImage {
+    Original,
+    Console,
+}
+
+impl PairImage {
+    fn manifest(self) -> &'static str {
+        match self {
+            Self::Original => {
+                include_str!("../../../docs/qualification/jan01/pair-keyboard/build.sha256")
+            }
+            Self::Console => {
+                include_str!("../../../docs/qualification/jan02/pair-display/build.sha256")
+            }
+        }
+    }
+}
+
 enum UsbMode {
     Persist,
     PersistLocal,
-    PersistMedia,
+    PersistMedia(PairImage),
     Replace,
     Build,
     Gateway,
@@ -205,14 +224,14 @@ impl UsbMode {
 
 // This specific offline build was checked against the admission initrd
 // allowlist. Never accept the caller's own manifest as an authority.
-fn stage_pair_media(media: &Path, image: &Path, inputs: &Path) -> Result<()> {
+fn stage_pair_media(profile: PairImage, media: &Path, image: &Path, inputs: &Path) -> Result<()> {
     ensure!(
         media.is_absolute()
             && media.symlink_metadata()?.is_dir()
             && fs::read_dir(media)?.count() == 2,
         "expected only setup and Arm firmware"
     );
-    let sums = include_str!("../../../docs/qualification/jan01/pair-keyboard/build.sha256");
+    let sums = profile.manifest();
     let setup = sums.strip_suffix("  installer.raw\n").unwrap();
     let firmware = include_str!("../../../boards/qemu-aarch64/admission.sha256")
         .lines()
@@ -251,7 +270,7 @@ fn qualify_inner(
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let dir = tempfile::tempdir()?;
     let root = dir.path();
-    let received = matches!(mode, UsbMode::PersistMedia);
+    let received = matches!(mode, UsbMode::PersistMedia(_));
     let keyboard = received || matches!(mode, UsbMode::PersistLocal);
     let image = root.join("image");
     let persist = keyboard || matches!(mode, UsbMode::Persist);
@@ -320,8 +339,13 @@ fn qualify_inner(
             "emulator only"
         );
         fs::create_dir(&inputs)?;
-        if received {
-            stage_pair_media(Path::new(&env::var("QEMU_PAIR_MEDIA")?), &image, &inputs)?;
+        if let UsbMode::PersistMedia(profile) = mode {
+            stage_pair_media(
+                profile,
+                Path::new(&env::var("QEMU_PAIR_MEDIA")?),
+                &image,
+                &inputs,
+            )?;
             prepare_manager_inputs(&inputs)?;
         } else {
             prepare_inputs(&inputs)?;
@@ -942,7 +966,7 @@ fn persist_media() -> Result<()> {
     report("MGMT_RESULT", |out| {
         qualify_inner(
             out,
-            UsbMode::PersistMedia,
+            UsbMode::PersistMedia(PairImage::Original),
             Some(installed_pc::Scenario::Journal),
             false,
             reboot::LateStatus::Resume,
@@ -2099,10 +2123,67 @@ fn short_install() -> Result<()> {
     report("MGMT_RESULT", |out| {
         qualify_inner(
             out,
-            UsbMode::PersistMedia,
+            UsbMode::PersistMedia(PairImage::Original),
             Some(installed_pc::Scenario::Journal),
             false,
             reboot::LateStatus::Short,
         )
     })
+}
+
+#[test]
+#[ignore = "requires the separately pinned PC99 and Arm virt console kit"]
+fn persist_console() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        qualify_inner(
+            out,
+            UsbMode::PersistMedia(PairImage::Console),
+            Some(installed_pc::Scenario::Journal),
+            false,
+            reboot::LateStatus::Resume,
+        )
+    })
+}
+
+#[test]
+#[ignore = "requires the original and console pair media, no VM launch"]
+fn pair_media_profiles() -> Result<()> {
+    let original = PathBuf::from(env::var("QEMU_PAIR_ORIGINAL")?);
+    let console = PathBuf::from(env::var("QEMU_PAIR_MEDIA")?);
+    let stage = |profile, source: &Path| -> Result<()> {
+        let scratch = tempfile::tempdir()?;
+        let image = scratch.path().join("image");
+        stage_pair_media(profile, source, &image, scratch.path())?;
+        ensure!(fs::read_to_string(image.join("SHA256SUMS"))? == profile.manifest());
+        Ok(())
+    };
+    for (profile, expected, other) in [
+        (PairImage::Original, &original, &console),
+        (PairImage::Console, &console, &original),
+    ] {
+        stage(profile, expected)?;
+        let err = stage(profile, other).unwrap_err().to_string();
+        ensure!(err.contains("hash mismatch") && err.contains("installer.raw"));
+    }
+    // Modify only fresh copies. Never change the supplied kits.
+    let scratch = tempfile::tempdir()?;
+    let dir = scratch.path();
+    copy_input(
+        &console.join("installer.raw"),
+        &dir.join("installer.raw"),
+        128 << 20,
+    )?;
+    let firmware = dir.join("port-boot.bin");
+    fs::write(&firmware, b"wrong firmware")?;
+    let err = stage(PairImage::Console, dir).unwrap_err().to_string();
+    ensure!(err.contains("hash mismatch") && err.contains("port-boot.bin"));
+    fs::remove_file(&firmware)?;
+    std::os::unix::fs::symlink(console.join("port-boot.bin"), &firmware)?;
+    ensure!(stage(PairImage::Console, dir).is_err());
+    fs::write(dir.join("SHA256SUMS"), PairImage::Console.manifest())?;
+    ensure!(stage(PairImage::Console, dir)
+        .unwrap_err()
+        .to_string()
+        .contains("expected only setup"));
+    Ok(())
 }

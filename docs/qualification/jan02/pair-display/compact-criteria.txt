@@ -1,0 +1,5 @@
+After two default-mask short admissions, run one independent installation
+and saved boot using only logical CPUs 16-31 (one thread per core here).
+Keep the received bytes, unchanged thresholds and controls. Check both
+placements and both preflights. Stop on failure. No default promotion,
+frequency inference or reliability claim from one installation.
