@@ -7,7 +7,7 @@ const ID: &str = "0123456789abcdef0123456789abcdef";
 
 fn pin(profile: &str) -> Result<&'static str> {
     Ok(match profile {
-        "stock" | "debug" | "stores" | "set-a" | "set-b" => {
+        "stock" | "debug" | "stores" | "set-a" | "set-b" | "tcg-single" | "tcg-multi" => {
             "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436"
         }
         "release" => "f6f9ab141bd618ed5fb34db2bb49cfc8e454f026dfde936b4aff93b630a4ab0a",
@@ -35,6 +35,40 @@ mod stores;
 
 #[path = "period/topology.rs"]
 mod topology;
+
+const LOADER: &str = "loader,file=port.img,addr=0x70000000,cpu-num=0,force-raw=on";
+
+fn target_args(profile: &str) -> Vec<&'static str> {
+    let accel = match profile {
+        "tcg-multi" => "tcg,thread=multi",
+        "tcg-single" => Tcg::Single.accel(),
+        _ => Tcg::Default.accel(),
+    };
+    "-machine virt,virtualization=on,secure=off,highmem=off -name debug-threads=on -cpu cortex-a57 -accel"
+        .split_whitespace().chain([accel])
+        .chain("-m 2G -smp 1 -nodefaults -display none -monitor none -serial unix:arm-runtime/channel -chardev socket,id=ctrl,path=arm-runtime/control,logfile=control.tx -serial chardev:ctrl".split_whitespace())
+        .collect()
+}
+
+fn verify_threads(dir: &Path, profile: &str, job: &Value) -> Result<()> {
+    let launch: Value = serde_json::from_slice(&fs::read(dir.join("threads.json"))?)?;
+    let mut argv = vec!["qemu-system-aarch64"];
+    argv.extend(target_args(profile));
+    argv.extend(["-device", LOADER]);
+    ensure!(
+        launch == json!({"pid":job["arm_pid"],"argv":argv}),
+        "different Arm launcher"
+    );
+    let name = if profile == "tcg-single" {
+        "ALL CPUs/TCG"
+    } else {
+        "CPU 0/TCG"
+    };
+    for sample in ["before", "after"] {
+        ensure!(job[sample]["thread"] == name, "unexpected TCG thread");
+    }
+    Ok(())
+}
 
 fn trial(out: &Path, profile: &str, topology: Option<topology::Trial>) -> Result<()> {
     let disk = topology.is_some_and(|t| t.disk);
@@ -90,7 +124,7 @@ fn trial(out: &Path, profile: &str, topology: Option<topology::Trial>) -> Result
         }
         None => Command::new("qemu-system-aarch64"),
     };
-    cmd.current_dir(dir).args("-machine virt,virtualization=on,secure=off,highmem=off -name debug-threads=on -cpu cortex-a57 -accel tcg -m 2G -smp 1 -nodefaults -display none -monitor none -serial unix:arm-runtime/channel -chardev socket,id=ctrl,path=arm-runtime/control,logfile=control.tx -serial chardev:ctrl".split_whitespace());
+    cmd.current_dir(dir).args(target_args(profile));
     if profile == "stores" {
         ensure!(topology.is_none());
         let probe = PathBuf::from(env::var("ARM_PROBE_WORK")?).join("stores.so");
@@ -107,10 +141,7 @@ fn trial(out: &Path, profile: &str, topology: Option<topology::Trial>) -> Result
             "virtio-blk-pci,drive=media",
         ]);
     } else {
-        cmd.args([
-            "-device",
-            "loader,file=port.img,addr=0x70000000,cpu-num=0,force-raw=on",
-        ]);
+        cmd.args(["-device", LOADER]);
     }
     let mut target = vm(&mut cmd, &out.join("target.qemu"))?;
     let pid = target.0.id();
@@ -131,6 +162,14 @@ fn trial(out: &Path, profile: &str, topology: Option<topology::Trial>) -> Result
             ensure!(target.0.try_wait()?.is_none() && start.elapsed().as_secs() < 30);
             sleep(Duration::from_millis(100));
         }
+    }
+    if matches!(profile, "tcg-single" | "tcg-multi") {
+        fs::write(
+            out.join("threads.json"),
+            serde_json::to_vec(&json!({
+                "pid":pid, "argv":installed_pc::cmdline(pid)?
+            }))?,
+        )?;
     }
     let single = || -> Result<()> {
         let call = |op: &str, id: &str| -> Result<Output> {
@@ -292,6 +331,7 @@ fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
         "uart" => ["stock", "uart"],
         "half" => ["stock", "half"],
         "set-b" => ["set-a", "set-b"],
+        "tcg-single" => ["tcg-multi", "tcg-single"],
         "stores" => ["stock", "stores"],
         "release" => ["debug", "release"],
         _ => anyhow::bail!("unknown candidate"),
@@ -320,12 +360,17 @@ fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
         };
         let manager = row["manager"].as_str().context("manager")?;
         // Legacy burst/release captures predate the launch record.
-        if matches!(candidate, "uart" | "half" | "stores" | "set-b")
-            || dir.join("launch.json").try_exists()?
+        if matches!(
+            candidate,
+            "uart" | "half" | "stores" | "set-b" | "tcg-single"
+        ) || dir.join("launch.json").try_exists()?
         {
             let submission = read("arm-submission.json")?;
-            if candidate == "set-b" {
+            if matches!(candidate, "set-b" | "tcg-single") {
                 fixed::verify(&dir, profile, &submission)?;
+            }
+            if candidate == "tcg-single" {
+                verify_threads(&dir, profile, &submission)?;
             }
             let pid = submission["arm_pid"].as_u64().context("Arm PID")?;
             ensure!(
@@ -341,7 +386,7 @@ fn evaluate(root: &Path, candidate: &str) -> Result<Value> {
         max[arm] = max[arm].max(row["elapsed_ns"].as_u64().context("elapsed")?);
         if profile == "stores" {
             row["stores"] = stores::report(&dir)?;
-        } else if matches!(candidate, "stores" | "set-b") {
+        } else if matches!(candidate, "stores" | "set-b" | "tcg-single") {
             ensure!(
                 !dir.join("stores.txt").try_exists()? && !dir.join("stores.txt.gz").try_exists()?
             );
@@ -471,5 +516,45 @@ fn replay_uart_period_launches() -> Result<()> {
         }
     }
     ensure!(boots.len() == 16);
+    Ok(())
+}
+
+#[test]
+fn replay_tcg_threads() -> Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../docs/qualification/jan02/arm-tcg-threads/live");
+    let summary = evaluate(&root, "tcg-single")?;
+    let read = |path: PathBuf| -> Result<Value> { Ok(serde_json::from_slice(&fs::read(path)?)?) };
+    ensure!(summary == read(root.join("screen.json"))?);
+    let rc = fs::read_to_string(root.join("series.rc"))?;
+    ensure!(
+        rc == if summary["passed"] == true {
+            "0\n"
+        } else {
+            "2\n"
+        }
+    );
+    for (name, profile, other) in [
+        ("1-tcg-multi", "tcg-multi", "tcg-single"),
+        ("2-tcg-single", "tcg-single", "tcg-multi"),
+    ] {
+        let dir = root.join(name);
+        let job = read(dir.join("arm-submission.json"))?;
+        verify_threads(&dir, profile, &job)?;
+        ensure!(verify_threads(&dir, other, &job).is_err());
+        for phase in ["before", "after"] {
+            let mut wrong = job.clone();
+            wrong[phase]["thread"] = json!("unobserved");
+            ensure!(verify_threads(&dir, profile, &wrong).is_err());
+        }
+        let tmp = tempfile::tempdir()?;
+        let argv = read(dir.join("threads.json"))?;
+        for key in ["/pid", "/argv/8", "/argv/13", "/argv/25"] {
+            let mut wrong = argv.clone();
+            *wrong.pointer_mut(key).context("argv field")? = Value::Null;
+            fs::write(tmp.path().join("threads.json"), serde_json::to_vec(&wrong)?)?;
+            ensure!(verify_threads(tmp.path(), profile, &job).is_err());
+        }
+    }
     Ok(())
 }

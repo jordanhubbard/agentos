@@ -1,0 +1,10 @@
+{
+  "after": 8693,
+  "before": 294,
+  "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+  "elapsed_ns": 1046103605,
+  "manager": "45e345ac-84e5-4d24-9f05-c79421f20789",
+  "passed": true,
+  "physical": false,
+  "profile": "tcg-multi"
+}

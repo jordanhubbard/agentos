@@ -6,7 +6,7 @@ pub(super) const MANAGER: &str = "0,2,4,6";
 pub(super) fn mask(profile: &str) -> Option<&'static str> {
     match profile {
         "set-a" => Some("16-19"),
-        "set-b" => Some("8,10,12,14"),
+        "set-b" | "tcg-multi" | "tcg-single" => Some("8,10,12,14"),
         _ => None,
     }
 }

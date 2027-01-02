@@ -1,0 +1,97 @@
+{
+  "max_elapsed_ns": [
+    1202676986,
+    1240388314
+  ],
+  "min_after": [
+    3166,
+    3088
+  ],
+  "order": [
+    "tcg-multi",
+    "tcg-single"
+  ],
+  "passed": false,
+  "passes": [
+    3,
+    3
+  ],
+  "rows": [
+    {
+      "after": 8693,
+      "before": 294,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 1046103605,
+      "manager": "45e345ac-84e5-4d24-9f05-c79421f20789",
+      "passed": true,
+      "physical": false,
+      "profile": "tcg-multi"
+    },
+    {
+      "after": 5710,
+      "before": 28,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 1061845719,
+      "manager": "0d1ec379-0bc7-48e7-bddf-919ecc1e91e4",
+      "passed": true,
+      "physical": false,
+      "profile": "tcg-single"
+    },
+    {
+      "after": 10131,
+      "before": 344,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 1022913256,
+      "manager": "ad24a419-892a-45b7-8511-5cfac4350a54",
+      "passed": true,
+      "physical": false,
+      "profile": "tcg-single"
+    },
+    {
+      "after": 5254,
+      "before": 392,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 990287928,
+      "manager": "3852f1f7-0439-4a2f-90cd-2efacd42bba8",
+      "passed": true,
+      "physical": false,
+      "profile": "tcg-multi"
+    },
+    {
+      "after": 3088,
+      "before": 40,
+      "elapsed_ns": 1240388314,
+      "manager": "64ed0ec4-3942-4179-83d4-cf216222adfc",
+      "passed": false,
+      "profile": "tcg-single"
+    },
+    {
+      "after": 3166,
+      "before": 48,
+      "elapsed_ns": 1202676986,
+      "manager": "2a8a59a4-cf26-4884-8abe-a5b14103bbb7",
+      "passed": false,
+      "profile": "tcg-multi"
+    },
+    {
+      "after": 4581,
+      "before": 423,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 940803270,
+      "manager": "8623ef88-648e-4ccc-b553-f1fa39cfe48f",
+      "passed": true,
+      "physical": false,
+      "profile": "tcg-multi"
+    },
+    {
+      "after": 4401,
+      "before": 86,
+      "digest": "981323a19b10e8f4d637299729651d3fcf945cfb6711970c2212b44705122436",
+      "elapsed_ns": 1163354414,
+      "manager": "2f73e246-4c54-451c-a305-f3e9f033281b",
+      "passed": true,
+      "physical": false,
+      "profile": "tcg-single"
+    }
+  ]
+}

@@ -1260,7 +1260,7 @@ fn installed_pair_refusals() -> Result<()> {
     Ok(())
 }
 
-fn cmdline(pid: u32) -> Result<Vec<String>> {
+pub(super) fn cmdline(pid: u32) -> Result<Vec<String>> {
     Ok(fs::read_to_string(format!("/proc/{pid}/cmdline"))?
         .split_terminator('\0')
         .map(str::to_owned)
