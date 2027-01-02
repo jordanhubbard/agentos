@@ -1,0 +1,11 @@
+Linux 7.0.0-56-generic x86_64 GNU/Linux
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+tar (GNU tar) 1.35
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+GPT fdisk (sgdisk) version 1.0.10
+
+f38fb01792e502f7d9a19e878eb1b388b549011bade19e76b1b1cc48537c945d  /usr/share/ovmf/OVMF.fd
+0d362a7daf354c9b16cf6b257f6853a3e4e10b274de414060652b33d4e8f3730  /usr/share/OVMF/OVMF_CODE_4M.fd
+5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e  /usr/share/OVMF/OVMF_VARS_4M.fd

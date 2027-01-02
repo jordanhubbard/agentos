@@ -321,9 +321,9 @@ fn writer() -> Result<()> {
     report("MGMT_RESULT", |out| {
         inventory_sized(
             out,
-            include_bytes!("../../../docs/qualification/jan01/writer-source/media.json"),
+            WRITER,
             include_str!("../../../docs/qualification/jan01/writer-rebuild/embedded.sha256"),
-            (136_315_392, 251_659_776),
+            WRITER_TARGETS,
             128 << 20,
             Some(include_str!(
                 "../../../boards/installer/local-rebuild.sha256"
@@ -332,6 +332,8 @@ fn writer() -> Result<()> {
     })
 }
 
+const WRITER: &[u8] = include_bytes!("../../../docs/qualification/jan01/writer-source/media.json");
+const WRITER_TARGETS: (u64, u64) = (136_315_392, 251_659_776);
 const FITTED: &[u8] =
     include_bytes!("../../../docs/qualification/jan01/fitted-inventory/media.json");
 const TESTED: &[u8] =
@@ -542,5 +544,56 @@ fn newc_links_bind_device_inode_and_payload() -> Result<()> {
         ensure!(initrd_files(&good[..n]).is_err());
     }
     ensure!(initrd_files(&fixture(1, 3)).is_err() && initrd_files(&fixture(2, 2)).is_err());
+    Ok(())
+}
+
+// Stage only the four fixed transfer members, never the kit executable.
+// Select sizes from the reviewed profile, independently of the input.
+pub(super) fn archive_transfer(source: &Path, scratch: &Path) -> Result<([String; 3], (u64, u64))> {
+    let archive = scratch.join("private.tar");
+    copy_input(source, &archive, 34 << 20)?;
+    let hash = digest(&fs::read(&archive)?);
+    let pins = include_str!("../../../docs/qualification/jan01/verified-media/archives.sha256");
+    let (manifest, sizes, setup) = match pins
+        .lines()
+        .filter_map(|line| line.split_once("  "))
+        .find(|(pin, _)| *pin == hash)
+        .map(|(_, name)| name)
+    {
+        Some("one-writer/private.tar" | "two-writer/private.tar") => {
+            (WRITER, WRITER_TARGETS, 128 << 20)
+        }
+        Some("one-fitted/private.tar" | "two-fitted/private.tar") => (FITTED, TARGETS, SETUP),
+        _ => anyhow::bail!("unreviewed keyboard archive"),
+    };
+    let root = scratch.join("transfer");
+    fs::create_dir(&root)?;
+    for name in [
+        "media.json",
+        "agentos-setup-x86_64.raw.zst",
+        "agentos-pc99.raw.zst",
+        "agentos-pi5b.raw.zst",
+    ] {
+        let data = output(
+            Command::new("tar")
+                .arg("-xOf")
+                .arg(&archive)
+                .arg(format!("./transfer/{name}")),
+        )?;
+        fs::write(root.join(name), data)?;
+    }
+    let pins =
+        xtask::media_transfer::transfer_sized(scratch, &root, &digest(manifest), sizes, setup)?;
+    Ok((pins, sizes))
+}
+
+#[test]
+fn reject_unknown_keyboard_archive_before_extraction() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let input = dir.path().join("input");
+    fs::write(&input, b"not the pinned archive")?;
+    let err = archive_transfer(&input, dir.path()).unwrap_err();
+    ensure!(err.to_string() == "unreviewed keyboard archive");
+    ensure!(!dir.path().join("transfer").try_exists()?);
     Ok(())
 }

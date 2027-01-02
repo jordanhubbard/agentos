@@ -9,6 +9,11 @@ meant to own real devices on a board.
 Prepare [PC and Pi diagnostic images](docs/qualification/dec31/install-menu/) on Linux with `make GUEST_OS=none install-media`. Choose [option 3](docs/qualification/jan01/fitted-transfer/OPERATOR.md) to transfer a keyboard installer sized for a separate USB drive, or [option 4](docs/qualification/jan01/ssh-menu/) for a private SSH management environment. For a Pi 5B with a physically isolated debug cable, [option 5](docs/qualification/jan01/control-menu/) adds UART control without login. Use the [pinned SSH client](docs/qualification/jan01/ssh-access/OPERATOR.md) for the root shell, installer or console captures. Physical installation remains unqualified.
 Build and test a [private x86 UEFI installer for exact USB capacities](docs/qualification/dec31/usb-capacity/). It prepares a second drive for PC or Pi diagnostics. Keep its SSH credentials private.
 
+With a [verified private keyboard kit](docs/qualification/jan01/keyboard-readback/OPERATOR.md),
+run `make GUEST_OS=none test-installer-written-targets` to exercise the installer,
+boot its PC disk twice in QEMU and verify the Pi payload through Arm U-Boot.
+The Pi payload stays unexecuted on the emulated board.
+
 The [v0.10.0 release notes](CHANGELOG.md#0100---2026-12-31) describe the
 current scope. Use the [qualification runbook](docs/qualification/runbook.md)
 for experiments and the [v0.8 review](docs/v0.8-review.md) for historical results.

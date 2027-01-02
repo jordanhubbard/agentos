@@ -5402,9 +5402,16 @@ test-arm-short-discard: test-arm-short
 installer-transfer: export INSTALLER_TRANSFER := 1
 installer-transfer: installer-local-kit
 
-verify-installer-transfer unpack-installer-transfer fit-installer-transfer test-installer-transfer:
+.PHONY: test-installer-written-targets
+verify-installer-transfer unpack-installer-transfer fit-installer-transfer test-installer-transfer test-installer-written-targets:
 	@set -eu; umask 077; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
-	case "$@" in verify-*) scenario=verify_transfer ;; unpack-*) scenario=unpack_transfer ;; *) scenario=$(if $(filter fit-installer-transfer,$@),fit_setup::keyboard,boot_transfer); test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT" || exit 2 ;; esac; \
+	case "$@" in \
+	  verify-*) scenario=verify_transfer ;; unpack-*) scenario=unpack_transfer ;; \
+	  fit-*) scenario=fit_setup::keyboard ;; \
+	  test-installer-written-targets) : "$${PI_READER:?}"; scenario=written_targets ;; \
+	  test-installer-transfer) scenario=boot_transfer ;; \
+	esac; \
+	case "$@" in fit-*|test-*) test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT" || exit 2 ;; esac; \
 	/usr/bin/timeout -k 10 4500 cargo test --locked --offline -p xtask --test management -- --ignored --exact local::$$scenario --nocapture >"$$log" 2>&1 || { cat "$$log"; exit 1; }; \
 	cat "$$log"; grep -qF "test local::$$scenario ... ok" "$$log"
 

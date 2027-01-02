@@ -31,21 +31,26 @@ fn exercise(
     pc: String,
     pi: String,
 ) -> Result<()> {
-    let (pc_bytes, pi_bytes) = usb_boot::expected_usb_sizes()?;
-    let boards = [
-        ("pc99", pc_bytes, "1", "/dev/sdb", pc.as_str()),
-        ("pi5b", pi_bytes, "2", "/dev/sdc", pi.as_str()),
-    ];
+    let boards = diagnostic_targets(usb_boot::expected_usb_sizes()?, &pc, &pi);
     write_by_keyboard(out, scratch.path(), &pin, boards)?;
     scratch.close()?;
     Ok(())
+}
+
+type KeyboardTarget<'a> = (&'a str, u64, &'a str, &'a str, &'a str);
+
+fn diagnostic_targets<'a>(sizes: (u64, u64), pc: &'a str, pi: &'a str) -> [KeyboardTarget<'a>; 2] {
+    [
+        ("pc99", sizes.0, "1", "/dev/sdb", pc),
+        ("pi5b", sizes.1, "2", "/dev/sdc", pi),
+    ]
 }
 
 pub(super) fn write_by_keyboard(
     out: &Path,
     dir: &Path,
     pin: &str,
-    boards: [(&str, u64, &str, &str, &str); 2],
+    boards: [KeyboardTarget<'_>; 2],
 ) -> Result<Vec<File>> {
     let image = dir.join("installer.raw");
     let [(_, pc_bytes, _, _, pc), (_, pi_bytes, _, _, pi)] = boards;
@@ -266,4 +271,59 @@ fn transfer_publication_is_exclusive() -> Result<()> {
     fs::set_permissions(dir, fs::Permissions::from_mode(0o755))?;
     ensure!(publish_image(&src, empty, &dst).is_err() && !dst.try_exists()?);
     Ok(())
+}
+
+#[test]
+#[ignore = "private keyboard setup, installed PC boots and Pi firmware read"]
+fn written_targets() -> Result<()> {
+    report("MGMT_RESULT", |out| {
+        let scratch = tempfile::tempdir()?;
+        let ([setup, pc, pi], sizes) = if let Some(path) = env::var_os("KEYBOARD_ARCHIVE") {
+            for key in [
+                "TRANSFER_DIR",
+                "TRANSFER_SHA256",
+                "TRANSFER_SETUP_BYTES",
+                "PC99_BYTES",
+                "PI5B_BYTES",
+            ] {
+                ensure!(env::var_os(key).is_none(), "archive conflicts with {key}");
+            }
+            inventory::archive_transfer(Path::new(&path), scratch.path())?
+        } else {
+            (
+                selected_transfer(scratch.path())?,
+                usb_boot::expected_usb_sizes()?,
+            )
+        };
+        let keyboard = out.join("keyboard");
+        fs::create_dir(&keyboard)?;
+        let boards = diagnostic_targets(sizes, &pc, &pi);
+        let held = write_by_keyboard(&keyboard, scratch.path(), &setup, boards)?;
+        let verify = || -> Result<()> {
+            ensure!(held.len() == boards.len());
+            for (file, (name, size, _, _, pin)) in held.iter().zip(boards) {
+                ensure!(file.metadata()?.len() == size);
+                installed_arm::verify(file, &scratch.path().join(name), pin)?;
+            }
+            Ok(())
+        };
+        verify()?;
+        let targets = xtask::cmd_test::qualification::keyboard_targets(
+            out,
+            &scratch,
+            Path::new(&env::var("PI_READER")?),
+            sizes,
+        )?;
+        verify()?;
+        drop(held);
+        scratch.close()?;
+        fs::write(
+            out.join("result.json"),
+            serde_json::to_vec_pretty(&json!({
+                "passed":true,"physical":false,"setup":setup,"pc99":pc,"pi5b":pi,
+                "targets":targets,"scratch_removed":true
+            }))?,
+        )?;
+        Ok(())
+    })
 }
