@@ -1497,6 +1497,7 @@ qualification-trace-inline-replay qualification-trace-inline-screen \
 qualification-trace-four-replay qualification-trace-four-screen \
 qualification-trace-frame-flip-replay \
 qualification-trace-fifo32-replay qualification-trace-fifo32-screen \
+qualification-trace-fifohalf-replay qualification-trace-fifohalf-screen \
 qualification-trace-fifo25-replay qualification-trace-fifo25-screen \
 qualification-trace-rq20-replay qualification-trace-rq20-screen \
 qualification-trace-serial32-replay qualification-trace-serial32-screen \
@@ -5660,9 +5661,9 @@ qualification-trace-frame-phases-replay: test-trace-frame-group
 override FRAME_TRIAL_DATE := jan01
 .PHONY: qualification-trace-fifo32-tail
 qualification-trace-fifo32-tail: test-trace-fifo32
-qualification-trace-fifo32-tail qualification-trace-fifo32-live qualification-trace-fifo25-live qualification-trace-rq20-live: private override FRAME_TRIAL_DATE := jan02
-.PHONY: qualification-trace-fifo32-live qualification-trace-fifo25-live qualification-trace-rq20-live qualification-trace-serial32-live qualification-trace-midcarry-live qualification-trace-midfifo-live qualification-trace-serial17-live qualification-trace-frame-period-live qualification-trace-frame-flip-live qualification-trace-frame-five-live qualification-trace-trio-live qualification-trace-fifo16-live qualification-trace-serial-seven-live qualification-trace-serial-half-live qualification-trace-requester-half-live qualification-trace-batch-register-live qualification-trace-batch-register-rx-live qualification-trace-frame-mid-live qualification-trace-all25-live
-qualification-trace-fifo32-tail qualification-trace-fifo32-live qualification-trace-fifo25-live qualification-trace-rq20-live qualification-trace-serial32-live qualification-trace-midcarry-live qualification-trace-midfifo-live qualification-trace-serial17-live qualification-trace-all25-live qualification-trace-frame-mid-live qualification-trace-batch-register-rx-live qualification-trace-batch-register-live qualification-trace-requester-half-live qualification-trace-serial-half-live qualification-trace-serial-seven-live qualification-trace-fifo16-live qualification-trace-trio-live qualification-trace-frame-five-live qualification-trace-frame-flip-live qualification-trace-frame-period-live: test-trace-frame-group
+qualification-trace-fifohalf-live qualification-trace-fifo32-tail qualification-trace-fifo32-live qualification-trace-fifo25-live qualification-trace-rq20-live: private override FRAME_TRIAL_DATE := jan02
+.PHONY: qualification-trace-fifo32-live qualification-trace-fifohalf-live qualification-trace-fifo25-live qualification-trace-rq20-live qualification-trace-serial32-live qualification-trace-midcarry-live qualification-trace-midfifo-live qualification-trace-serial17-live qualification-trace-frame-period-live qualification-trace-frame-flip-live qualification-trace-frame-five-live qualification-trace-trio-live qualification-trace-fifo16-live qualification-trace-serial-seven-live qualification-trace-serial-half-live qualification-trace-requester-half-live qualification-trace-batch-register-live qualification-trace-batch-register-rx-live qualification-trace-frame-mid-live qualification-trace-all25-live
+qualification-trace-fifohalf-live qualification-trace-fifo32-tail qualification-trace-fifo32-live qualification-trace-fifo25-live qualification-trace-rq20-live qualification-trace-serial32-live qualification-trace-midcarry-live qualification-trace-midfifo-live qualification-trace-serial17-live qualification-trace-all25-live qualification-trace-frame-mid-live qualification-trace-batch-register-rx-live qualification-trace-batch-register-live qualification-trace-requester-half-live qualification-trace-serial-half-live qualification-trace-serial-seven-live qualification-trace-fifo16-live qualification-trace-trio-live qualification-trace-frame-five-live qualification-trace-frame-flip-live qualification-trace-frame-period-live: test-trace-frame-group
 	@set -eu; umask 077; test -n "$(TRACE_FRAME_LAB)" && test -n "$(SCHED_WORK)" || exit 2; \
 	src="$(CURDIR)/docs/qualification/dec31"; out=$$(realpath -m "$(SCHED_WORK)"); \
 	cd "$(TRACE_FRAME_LAB)"; exec 9<.; flock -n 9; \
@@ -5678,6 +5679,7 @@ qualification-trace-fifo32-tail qualification-trace-fifo32-live qualification-tr
 	if test "$@" = qualification-trace-frame-mid-live; then runs="mid-1 framegroup-1 framegroup-2 mid-2 mid-3 framegroup-3 rx restored"; fi; \
 	series="$(patsubst qualification-trace-%-live,%,$@)"; mid_trial=; \
 	if test "$@" = qualification-trace-fifo32-tail; then series=fifo32; fi; \
+	if test "$$series" = fifohalf; then mid_trial=fifohalf; runs="fifohalf-1 fifo25-1 fifo25-2 fifohalf-2 fifohalf-3 fifo25-3 rx restored"; fi; \
 	case "$$series" in serial17|serial32|fifo25|fifo32|rq20|midcarry|midfifo|all25) \
 		mid_trial=$$series; runs="$$series-1 mid-1 mid-2 $$series-2 $$series-3 mid-3 rx restored";; esac; \
 	if test "$@" = qualification-trace-fifo32-tail; then runs="mid-3 rx restored"; fi; \
@@ -5690,7 +5692,7 @@ qualification-trace-fifo32-tail qualification-trace-fifo32-live qualification-tr
 	if test "$@" = qualification-trace-fifo16-live; then runs="fifo16-1 trio-1 trio-2 fifo16-2 fifo16-3 trio-3 rx restored"; fi; \
 	for n in $$runs; do \
 		test -z "$$(git status --porcelain)"; target=test-trace-paired; \
-		case "$$n" in "$$mid_trial"-*) v=$$mid_trial;; mid-*) v=mid;; regbatch-*) v=regbatch;; rqhalf-*) v=rqhalf;; half-*) v=half;; seven-*) v=seven;; fifo16-*) v=fifo16;; trio-*) v=trio;; five-*) v=five;; flip-*) v=flip;; normal-*) v=serial20;; framegroup-*) v=frame-group;; deepgroup-*) v=deep-group;; serial20-*) v=serial20;; rx) v=serial20; target=test-serial-rx-pressure;; restored) v=;; esac; \
+		case "$$n" in "$$mid_trial"-*) v=$$mid_trial;; fifo25-*) v=fifo25;; mid-*) v=mid;; regbatch-*) v=regbatch;; rqhalf-*) v=rqhalf;; half-*) v=half;; seven-*) v=seven;; fifo16-*) v=fifo16;; trio-*) v=trio;; five-*) v=five;; flip-*) v=flip;; normal-*) v=serial20;; framegroup-*) v=frame-group;; deepgroup-*) v=deep-group;; serial20-*) v=serial20;; rx) v=serial20; target=test-serial-rx-pressure;; restored) v=;; esac; \
 		if test "$@" = qualification-trace-frame-five-live && test "$$n" = rx; then v=five; fi; \
 		if test "$@" = qualification-trace-frame-mid-live && test "$$n" = rx; then v=mid; fi; \
 		if test -n "$$mid_trial" && test "$$n" = rx; then v=$$mid_trial; fi; \
@@ -5705,7 +5707,7 @@ qualification-trace-fifo32-tail qualification-trace-fifo32-live qualification-tr
 			archive="$$src/trace-$$v/trial.patch.gz"; if test "$$v" = flip; then archive="$$src/../jan01/trace-frame-flip/flip.patch.gz"; fi; \
 			if test "$$v" = five; then archive="$$src/../jan01/trace-frame-five/trial.patch.gz"; fi; \
 			if test "$$v" = mid; then archive="$$src/../jan01/trace-frame-mid/trial.patch.gz"; fi; \
-			if test "$$v" = "$$mid_trial"; then archive="$$src/../$(FRAME_TRIAL_DATE)/trace-$$v/trial.patch.gz"; fi; \
+			if test "$$v" = "$$mid_trial" || test "$$v" = fifo25; then archive="$$src/../$(FRAME_TRIAL_DATE)/trace-$$v/trial.patch.gz"; fi; \
 			if test "$$v" = trio; then archive="$$src/../jan01/trace-trio/trial.patch.gz"; fi; \
 			if test "$$v" = rqhalf; then archive="$$src/../jan01/trace-requester-half/trial.patch.gz"; fi; \
 			if test "$$v" = regbatch; then archive="$$src/../jan01/trace-batch-register/trial.patch.gz"; fi; \
@@ -6835,3 +6837,22 @@ test-pc-consent-display:
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
 	SSH_RECHECK_FIT=1 /usr/bin/timeout -k 10 240 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::consent_display --nocapture
 	@jq -e '.passed and .physical == false and .revoked and (.capture.frames | length) == 2' "$$MGMT_RESULT/result.json"
+
+.PHONY: test-trace-fifohalf qualification-trace-fifohalf-live
+qualification-trace-fifohalf-live: test-trace-fifohalf
+test-trace-fifohalf: test-trace-fifo25
+	@set -eu; dir=docs/qualification/jan02; work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT; \
+	gzip -dc "$$dir/trace-fifo25/trial.patch.gz" | sed \
+	-e 's@1000/25000 1000/25000 1000/25000@1000/25000 500/12500 1000/25000@g' \
+	-e 's/^+                sc_budget = 1000u;/+                sc_budget = pd->self_svc_id == SVC_ID_SERIAL ? 500u : 1000u;/' \
+	-e 's/^+                sc_period = 25000u;/+                sc_period = pd->self_svc_id == SVC_ID_SERIAL ? 12500u : 25000u;/' \
+	-e 's/^+                sc_budget == 1000u/+                sc_budget == (pd->self_svc_id == SVC_ID_SERIAL ? 500u : 1000u)/' \
+	-e 's/^+                sc_period == 25000u/+                sc_period == (pd->self_svc_id == SVC_ID_SERIAL ? 12500u : 25000u)/' \
+	>"$$work/expected"; gzip -dc "$$dir/trace-fifohalf/trial.patch.gz" >"$$work/trial"; \
+	cmp "$$work/expected" "$$work/trial"; git apply --check "$$work/trial"
+
+.PHONY: qualification-trace-fifohalf-replay qualification-trace-fifohalf-screen
+qualification-trace-fifohalf-screen: export FIFOHALF_SCREEN := 1
+qualification-trace-fifohalf-replay qualification-trace-fifohalf-screen: export SCHED_WORK ?= $(CURDIR)/docs/qualification/jan02/trace-fifohalf
+qualification-trace-fifohalf-replay qualification-trace-fifohalf-screen: BATCH_REPLAY := budget::residency::admission::release::frame_group::five::fifohalf_rotation
+qualification-trace-fifohalf-replay qualification-trace-fifohalf-screen: test-trace-fifohalf
