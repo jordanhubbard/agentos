@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 //! Private IPv4 SSH managers. Fixed diagnostic jobs, no failover.
+#[path = "console_io/enrollment.rs"]
+mod enrollment;
 #[path = "place/inventory.rs"]
 mod inventory;
 #[cfg(test)]
@@ -14,6 +16,42 @@ use std::{
     io::{Read, Write},
     process::{Command, Stdio},
 };
+
+fn usb_inventory(boot: &str) -> Result<(Vec<Member>, Option<tempfile::NamedTempFile>)> {
+    if ["MGMT_ENROLLMENT", "MGMT_HOST_SHA256", "MGMT_LOOPBACK_PORT"]
+        .iter()
+        .all(|key| env::var_os(key).is_none())
+    {
+        return Ok((inventory(&env::var("MGMT_POOL")?)?, None));
+    }
+    ensure!(
+        env::var_os("MGMT_POOL").is_none(),
+        "ambiguous USB inventory"
+    );
+    let (key, text) = enrollment::credentials(
+        &env::var("MGMT_ENROLLMENT").context("MGMT_ENROLLMENT required")?,
+        &env::var("MGMT_HOST_SHA256").context("MGMT_HOST_SHA256 required")?,
+    )?;
+    let local = env::var_os("MGMT_LOOPBACK_PORT")
+        .map(|_| env::var("MGMT_LOOPBACK_PORT"))
+        .transpose()?
+        .map(|p| p.parse())
+        .transpose()?;
+    let (address, port) = enrollment::endpoint(local)?;
+    let hosts = endpoint_hosts(&key, &text, address, port)?;
+    let node = Member {
+        boot: boot.to_owned(),
+        address: address.parse()?,
+        port,
+        identity: key.to_str().context("invalid operator path")?.to_owned(),
+        known_hosts: hosts
+            .path()
+            .to_str()
+            .context("invalid host path")?
+            .to_owned(),
+    };
+    Ok((inventory::validated(vec![node])?, Some(hosts)))
+}
 
 impl Member {
     fn ssh(&self, command: &str) -> Result<String> {
@@ -164,7 +202,7 @@ fn usb_job(job: &str, root: &std::path::Path) -> Result<()> {
     if !submit {
         journal.check_intent()?;
     }
-    let pool = inventory(&env::var("MGMT_POOL")?)?;
+    let (pool, _hosts) = usb_inventory(&boot)?;
     let node = pool
         .iter()
         .find(|n| n.boot == boot)
@@ -421,4 +459,45 @@ mod tests {
             assert!(pc_receipt(&bad.to_string(), "test").is_err());
         }
     }
+}
+fn endpoint_hosts(
+    key: &std::path::Path,
+    text: &str,
+    address: &str,
+    port: u16,
+) -> Result<tempfile::NamedTempFile> {
+    let name = if port == 22 {
+        address.to_owned()
+    } else {
+        format!("[{address}]:{port}")
+    };
+    enrollment::known_hosts(key, text, &name)
+}
+
+#[test]
+fn pinned_destination_lifetime() -> Result<()> {
+    use enrollment::endpoint;
+    use std::{fs, os::unix::fs::MetadataExt};
+    let mut key = tempfile::NamedTempFile::new()?;
+    key.write_all(b"test")?;
+    let data = "A".repeat(68);
+    let text = format!("ssh-ed25519 {data} comment\n");
+    assert!(endpoint(Some(0)).is_err());
+    for (local, expected) in [
+        (None, "10.0.2.15"),
+        (Some(22), "127.0.0.1"),
+        (Some(8022), "[127.0.0.1]:8022"),
+    ] {
+        let (address, port) = endpoint(local)?;
+        let file = endpoint_hosts(key.path(), &text, address, port)?;
+        let path = file.path().to_owned();
+        assert_eq!(
+            fs::read_to_string(&path)?,
+            format!("{expected} ssh-ed25519 {data}\n")
+        );
+        assert_eq!(fs::metadata(&path)?.mode() & 0o077, 0);
+        drop(file);
+        assert!(!path.try_exists()?);
+    }
+    Ok(())
 }

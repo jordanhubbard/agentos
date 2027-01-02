@@ -5,11 +5,11 @@ mod inventory;
 #[path = "console_io/pair.rs"]
 mod pair;
 use anyhow::{bail, ensure, Result};
-use sha2::{Digest, Sha256};
+#[path = "console_io/enrollment.rs"]
+mod enrollment;
+use enrollment::input;
 use std::{
-    fs::File,
-    io::{IsTerminal, Read, Write},
-    os::unix::fs::{MetadataExt, OpenOptionsExt},
+    io::{IsTerminal, Write},
     path::Path,
     process::{Command, ExitCode, Stdio},
 };
@@ -73,22 +73,6 @@ fn console_text(frame: &wire::Frame, data: &[u8], mut out: impl Write) -> Result
     Ok(())
 }
 
-fn input(path: &Path, limit: u64) -> Result<File> {
-    let f = File::options()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)?;
-    let m = f.metadata()?;
-    ensure!(
-        m.is_file()
-            && m.uid() == unsafe { libc::geteuid() }
-            && m.mode() & 0o077 == 0
-            && (1..=limit).contains(&m.len()),
-        "expected private regular input"
-    );
-    Ok(f)
-}
-
 // SSH sends one remote shell command. Only these wire tokens can be appended.
 fn capture(args: &[String]) -> Result<String> {
     let mut command = String::from("aos-capture");
@@ -140,16 +124,16 @@ fn main() -> Result<ExitCode> {
             return pair::run(Path::new(state), role, operation);
         }
     }
-    let (address, port, args) = match &args[..] {
-        [flag, p, rest @ ..] if flag == "--loopback" => ("127.0.0.1", p.parse::<u16>()?, rest),
-        rest => ("10.0.2.15", 22, rest),
+    let (local, args) = match &args[..] {
+        [flag, p, rest @ ..] if flag == "--loopback" => (Some(p.parse::<u16>()?), rest),
+        rest => (None, rest),
     };
     let [dir, pin, mode, extra @ ..] = args else {
         bail!(
             "usage: agentos-ssh [--loopback PORT] PRIVATE_DIR HOST_PUB_SHA256 status|install|shell|capture|text [--usb SLOT SERIAL] [SESSION OFFSET]"
         )
     };
-    ensure!(port != 0, "invalid port");
+    let (address, port) = enrollment::endpoint(local)?;
     ensure!(
         matches!(mode.as_str(), "capture" | "text") || extra.is_empty(),
         "unexpected arguments"
@@ -165,29 +149,12 @@ fn main() -> Result<ExitCode> {
             "local terminal required"
         );
     }
-    let root = Path::new(dir);
-    let key = root.join("operator");
-    xtask::media_transfer::private_parent(&key)?;
-    ensure!(
-        root.canonicalize()? == root
-            && dir
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"/._-".contains(&b)),
-        "use a canonical operator path without SSH expansion characters"
-    );
-    let mut bytes = vec![];
-    input(&root.join("host.pub"), 4096)?
-        .take(4097)
-        .read_to_end(&mut bytes)?;
-    ensure!(
-        bytes.len() <= 4096 && format!("{:x}", Sha256::digest(&bytes)) == *pin,
-        "host.pub digest mismatch"
-    );
+    let (key, text) = enrollment::credentials(dir, pin)?;
     let (mut ssh, _hosts) = client(
         address,
         port,
         &key,
-        std::str::from_utf8(&bytes)?,
+        &text,
         if interactive { "-t" } else { "-T" },
     )?;
     match mode.as_str() {
@@ -311,24 +278,7 @@ fn client(
     text: &str,
     tty: &str,
 ) -> Result<(Command, tempfile::NamedTempFile)> {
-    let mut fields = text.split_ascii_whitespace();
-    ensure!(
-        text.lines().count() == 1 && fields.next() == Some("ssh-ed25519"),
-        "expected one Ed25519 host key"
-    );
-    let data = fields.next().unwrap_or_default();
-    ensure!(
-        data.len() == 68
-            && data
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"+/".contains(&b)),
-        "malformed host key"
-    );
-    // The directory and its owner are trusted through the OpenSSH reopen.
-    input(key, 16384)?;
-    let mut hosts = tempfile::NamedTempFile::new_in("/tmp")?;
-    writeln!(hosts, "agentos-manager ssh-ed25519 {data}")?;
-    hosts.flush()?;
+    let hosts = enrollment::known_hosts(key, text, "agentos-manager")?;
     let mut ssh = Command::new("/usr/bin/ssh");
     ssh.env_clear()
         .env("LC_ALL", "C")

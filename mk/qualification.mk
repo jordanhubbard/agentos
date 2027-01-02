@@ -5986,9 +5986,10 @@ test-management-ssh:
 	/usr/bin/timeout -k 5 120 cargo test --locked --offline -p xtask --bin agentos-ssh
 
 management-client:
-	cargo build --locked --offline -p xtask --bin agentos-ssh
+	cargo build --locked --offline -p xtask --bin agentos-ssh --bin agentos-place
 	mkdir -p _build/tools
 	install -s -m 755 _build/cargo/debug/agentos-ssh _build/tools/agentos-ssh
+	install -s -m 755 _build/cargo/debug/agentos-place _build/tools/agentos-place
 
 test-management-client: management-client
 	@test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
@@ -6335,9 +6336,9 @@ management-reconcile-usb:
 management-history-usb:
 	cargo run --locked --offline -q -p xtask --bin agentos-place -- usb-history
 
-.PHONY: test-control-usb-submit test-control-usb-interrupted
-test-control-usb-submit test-control-usb-interrupted: export SSH_RECHECK_FIT := 1
-test-control-usb-submit test-control-usb-interrupted:
+.PHONY: test-control-usb-enrolled test-control-usb-submit test-control-usb-interrupted
+test-control-usb-enrolled test-control-usb-submit test-control-usb-interrupted: export SSH_RECHECK_FIT := 1
+test-control-usb-enrolled test-control-usb-submit test-control-usb-interrupted:
 	@test -n "$$PRIMARY_OUT" && test -n "$$MGMT_RESULT" && test ! -e "$$MGMT_RESULT"
 	/usr/bin/timeout -k 10 180 cargo test --locked --offline -p xtask --test management -- --ignored --exact usb_boot::usb_progress::placement::$(patsubst test-control-usb-%,%,$@) --nocapture
 	@jq -e '.passed and .replies == 6 and .physical == false and .pi_executed == false' "$$MGMT_RESULT/result.json"

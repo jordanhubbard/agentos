@@ -1,0 +1,7 @@
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+cargo 1.98.0 (797e8a9bc 2026-08-05)
+OpenSSH_10.2p1 Ubuntu-2ubuntu3.8, OpenSSL 3.5.5 27 Jan 2026
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+626a67dcacd971653336de78de451d534970e7adc786ffdd1f42f1c4630e2d52  _build/tools/agentos-place
+a7c9a79594b2a5c69cc51d0fffa7e6fa4bf89eef53e15a84db4c3a0520b99490  _build/tools/agentos-ssh

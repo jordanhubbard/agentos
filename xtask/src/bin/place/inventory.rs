@@ -31,7 +31,10 @@ pub(super) fn valid_boot(boot: &str) -> bool {
 }
 
 pub(super) fn inventory(raw: &str) -> Result<Vec<Member>> {
-    let nodes: Vec<Member> = serde_json::from_str(raw)?;
+    validated(serde_json::from_str(raw)?)
+}
+
+pub(super) fn validated(nodes: Vec<Member>) -> Result<Vec<Member>> {
     ensure!((1..=16).contains(&nodes.len()), "expected 1..16 managers");
     for (i, node) in nodes.iter().enumerate() {
         address::validate(node.address)?;

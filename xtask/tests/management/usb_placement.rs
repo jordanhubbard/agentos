@@ -16,10 +16,17 @@ fn interrupted() -> Result<()> {
     exercise_mode(Mode::Interrupt)
 }
 
+#[test]
+#[ignore = "submit directly from private installer enrollment"]
+fn enrolled() -> Result<()> {
+    exercise_mode(Mode::Enrolled)
+}
+
 pub(super) struct Session<'a> {
     out: &'a Path,
     boot: String,
     pool: Value,
+    enrolled: bool,
 }
 
 fn refused(cmd: &mut Command, reason: &str) -> Result<()> {
@@ -35,7 +42,7 @@ fn refused(cmd: &mut Command, reason: &str) -> Result<()> {
 }
 
 impl<'a> Session<'a> {
-    pub(super) fn new(out: &'a Path, c: &Client) -> Result<Self> {
+    pub(super) fn new(out: &'a Path, c: &Client, enrolled: bool) -> Result<Self> {
         fs::DirBuilder::new()
             .mode(0o700)
             .create(out.join("journal"))?;
@@ -49,15 +56,57 @@ impl<'a> Session<'a> {
             out,
             boot,
             pool: json!([offline, member]),
+            enrolled,
         })
     }
 
-    fn command(&self, job: &str) -> Command {
+    fn pool_command(&self, job: &str) -> Command {
         let mut cmd = restart::place(self.out, &self.pool, job);
         cmd.env("MGMT_MANAGER", &self.boot)
             .env("MGMT_REQUEST", ID)
             .env("MGMT_USB_SERIAL", "AOS-LAB");
         cmd
+    }
+
+    fn command(&self, job: &str) -> Command {
+        let mut cmd = self.pool_command(job);
+        if self.enrolled && matches!(job, "usb-progress" | "usb-reconcile") {
+            cmd.env_remove("MGMT_POOL")
+                .env("MGMT_ENROLLMENT", env::var("INSTALLER_OUT").unwrap())
+                .env(
+                    "MGMT_HOST_SHA256",
+                    env::var("INSTALLER_HOST_SHA256").unwrap(),
+                )
+                .env("MGMT_LOOPBACK_PORT", self.pool[1]["port"].to_string());
+        }
+        cmd
+    }
+
+    fn check_enrollment(&self) -> Result<()> {
+        let cmd = || self.command("usb-progress");
+        refused(
+            cmd().env("MGMT_POOL", self.pool.to_string()),
+            "ambiguous USB inventory",
+        )?;
+        refused(
+            cmd().env_remove("MGMT_HOST_SHA256"),
+            "MGMT_HOST_SHA256 required",
+        )?;
+        refused(
+            cmd().env_remove("MGMT_ENROLLMENT"),
+            "MGMT_ENROLLMENT required",
+        )?;
+        refused(
+            cmd().env("MGMT_HOST_SHA256", "0".repeat(64)),
+            "host.pub digest mismatch",
+        )?;
+        refused(cmd().env("MGMT_LOOPBACK_PORT", "0"), "invalid port")?;
+        refused(
+            cmd().env("MGMT_MANAGER", "77777777-7777-7777-7777-777777777777"),
+            "stale manager boot",
+        )?;
+        ensure!(self.inventory()? == json!([]));
+        Ok(())
     }
 
     fn intent(&self) -> Value {
@@ -88,8 +137,11 @@ impl<'a> Session<'a> {
     }
 
     pub(super) fn submit(&self) -> Result<Vm> {
+        if self.enrolled {
+            self.check_enrollment()?;
+        }
         refused(
-            self.command("usb-progress")
+            self.pool_command("usb-progress")
                 .env("MGMT_USB_SERIAL", "bad;exit"),
             "invalid USB serial",
         )?;
@@ -101,7 +153,7 @@ impl<'a> Session<'a> {
         let old = "77777777-7777-7777-7777-777777777777";
         stale["boot"] = json!(old);
         refused(
-            self.command("usb-progress")
+            self.pool_command("usb-progress")
                 .env("MGMT_MANAGER", old)
                 .env("MGMT_POOL", json!([stale]).to_string()),
             "stale manager boot",
@@ -165,7 +217,7 @@ impl<'a> Session<'a> {
         let receipt = &result["receipt"];
         ensure!(
             result
-                == json!({"job":"usb-reconcile","members":2,"manager":self.boot,"serial":"AOS-LAB","request":ID,"receipt":receipt})
+                == json!({"job":"usb-reconcile","members":if self.enrolled {1} else {2},"manager":self.boot,"serial":"AOS-LAB","request":ID,"receipt":receipt})
         );
         if !interrupted {
             let mut submitted: Value = serde_json::from_slice(data)?;
@@ -251,6 +303,7 @@ fn replay() -> Result<()> {
             out,
             boot: row["intent"]["manager"].as_str().unwrap().into(),
             pool: Value::Null,
+            enrolled: false,
         };
         ensure!(lookups.insert(session.lookup()) && row["receipt"]["request"] == session.lookup());
         ensure!(read("reserved.json")? == json!([{"intent":session.intent(),"unconfirmed":true}]));
