@@ -67,6 +67,8 @@ It does not extract a fitted setup disk or enrolled SSH environment.
 For the standard keyboard kit, [inventory the board and installer contents](../../docs/qualification/jan01/usb-board/) with `make GUEST_OS=none inventory-installer-transfer`.
 The [Ubuntu source collection](../../docs/qualification/jan01/usb-sources/)
 records the exact snapshot versions and separate offline verification steps.
+Use [the offline notice export](../../docs/qualification/jan02/installer-notices/)
+to review those nine packages alongside their referenced common texts.
 For the Pi payload, [export and rebuild the private source kit](../../docs/qualification/jan01/usb-rebuild/).
 For PC99, [rebuild and boot the private diagnostic payload](../../docs/qualification/jan01/usb-pcbuild/).
 Use [both standalone rebuilds with the media menu](../../docs/qualification/jan01/rebuilt-menu/)
